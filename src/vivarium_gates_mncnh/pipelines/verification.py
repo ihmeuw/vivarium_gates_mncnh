@@ -38,7 +38,7 @@ Environment variables:
     ``<MNCNH_PIPELINE_ROOT>/.dagger/verification``.
 ``MNCNH_VERIFICATION_ARTIFACT_DIR``
     Optional. The folder that holds ``ethiopia.hdf`` and ``pakistan.hdf``. Defaults to
-    the frozen ``test_workflow`` artifacts.
+    the ``emotive`` artifacts that ``model_spec.yaml`` names.
 """
 
 import os
@@ -57,7 +57,7 @@ ENV = sys.prefix
 PIPELINE_ROOT_VARIABLE = "MNCNH_PIPELINE_ROOT"
 ARTIFACT_DIR_VARIABLE = "MNCNH_VERIFICATION_ARTIFACT_DIR"
 DEFAULT_ARTIFACT_DIR = Path(
-    "/mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/artifacts/test_workflow"
+    "/mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/artifacts/emotive"
 )
 
 RUN_NAME = "verification"
