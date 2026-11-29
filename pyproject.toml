@@ -39,7 +39,10 @@ dev = [
     # cluster
     "vivarium-cluster-tools[cluster]>=5.0.0,<6.0.0",
     "vivarium-psimulate[cluster]>=1.0.0,<2.0.0",
-    "vivarium-dagger>=0.1.0,<0.2.0",
+    # The simulation extra brings in psimulate for dagger's simulation step. The
+    # cluster extra is left out because it pins jobmon_installer_ihme exactly; the
+    # bridge accepts any Jobmon in the series this environment resolves (MIC-7876).
+    "vivarium-dagger[simulation]>=0.1.0,<0.2.0",
     # Older jobmon imports pkg_resources, which setuptools 81+ removed.
     "jobmon_installer_ihme>=10.12.0",
     # validation
@@ -81,7 +84,10 @@ vivarium-build-utils = { git = "https://github.com/ihmeuw/vivarium-suite.git", s
 # and cluster-tools' lookup of the project .venv and the team Slack token.
 vivarium-cluster-tools = { git = "https://github.com/ihmeuw/vivarium-suite.git", subdirectory = "libs/cluster-tools", branch = "epic/uv-environments" }
 vivarium-psimulate = { git = "https://github.com/ihmeuw/vivarium-suite.git", subdirectory = "libs/psimulate", branch = "epic/uv-environments" }
-vivarium-dagger = { git = "https://github.com/ihmeuw/vivarium-suite.git", subdirectory = "libs/dagger", branch = "epic/uv-environments" }
+# MIC-7876: dagger from the tip of epic/dagger-docs, which has the Python pipeline
+# API that the MNCNH pipeline definition uses. cluster-tools and psimulate stay on
+# the uv epic, which this environment needs.
+vivarium-dagger = { git = "https://github.com/ihmeuw/vivarium-suite.git", subdirectory = "libs/dagger", rev = "663016de1c610c1ecdf1e631d76862c090edd840" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
