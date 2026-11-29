@@ -6,6 +6,7 @@ If the notebook has any cell that errors out, the test will fail.
 import fcntl
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -275,7 +276,12 @@ def test_results_notebook(notebook_path) -> None:
     if not IS_ON_SLURM:
         pytest.skip("Test skipped: must be run on SLURM cluster")
 
+    # A verification run points the notebooks at its own results view. Without the
+    # variable, the notebooks read the shared results folder as before.
+    results_base_dir = os.environ.get("MNCNH_RESULTS_BASE_DIR")
+    parameters = {"results_base_dir": results_base_dir} if results_base_dir else {}
     runner = NotebookTestRunner(
+        parameters=parameters,
         notebook_path=notebook_path,
     )
     runner.test_run_notebook()
