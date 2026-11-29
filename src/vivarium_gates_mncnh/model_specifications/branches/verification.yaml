@@ -1,16 +1,17 @@
 # NOTE: This file is a reduced copy of scenarios.yaml for the MIC-7876 pipeline
-# verification runs (2 draws, 2 seeds, 4 scenarios), so that each run is small.
+# verification runs (2 draws, 10 seeds, 4 scenarios), so that each run is small.
 # The results notebooks must still pass on it:
 # - maternal.ipynb uses emotive_total_scaleup without a guard, so it must stay.
 # - neonatal.ipynb uses mms_total_scaleup without a guard, so it must stay.
 # - hemoglobin.ipynb checks anemia_screening_and_iv_iron_scaleup when it is present.
 # - maternal.ipynb hard-codes Pakistan, so the runs use Ethiopia and Pakistan.
 # Some neonatal and hemoglobin checks compare mms_total_scaleup with baseline in each
-# stratum. They were tuned on 10 seeds, so if they fail on noise at this size, raise
-# random_seed_count or population_size before you change the checks.
+# stratum. They were tuned on 10 seeds, and neonatal.ipynb's MMS other-causes check
+# failed on noise at 2 seeds (Slurm job 16510079), so this file keeps the 10 seeds of
+# scenarios.yaml.
 
 input_draw_count: 2
-random_seed_count: 2
+random_seed_count: 10
 
 input_draws: [115, 60]
 # Draws should NOT be equal to mod 100, meaning draws 115 and 215 should not be used together
