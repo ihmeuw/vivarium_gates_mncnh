@@ -33,8 +33,9 @@ its result and a reason:
 4. Specification files: ``model_specification.yaml``, and ``keyspace.yaml`` and
    ``branches.yaml`` when present, are equal as parsed YAML after the arm's own paths
    are replaced with placeholders.
-5. JUnit: each arm ran exactly five results notebook tests, all passed, with the same
-   test ids in both arms.
+5. JUnit: each arm ran exactly five results notebook tests, with the same test ids in
+   both arms. Every test passed, except a test named with ``--expected-failure``, which
+   must fail in both arms; check 6 then requires the same error in the same cell.
 6. Executed notebooks: the same notebooks, with the same cells, the same sources and the
    same text outputs after the arm's own paths are replaced with placeholders. In the
    outputs, terminal colour codes are removed, and log timestamps and object memory
@@ -729,8 +730,15 @@ def diff_values(
     ]
 
 
-def check_junit(arm_a: Arm, arm_b: Arm) -> list[CheckResult]:
-    """Check 5: five results notebook tests in each arm, all passed, with the same ids."""
+def check_junit(
+    arm_a: Arm, arm_b: Arm, expected_failures: frozenset[str] = frozenset()
+) -> list[CheckResult]:
+    """Check 5: five results notebook tests in each arm, with the same ids.
+
+    Every test passes, except each test id in ``expected_failures``, which must fail
+    (a ``failure``, not an error or a skip) in each arm. Check 6 then confirms that the
+    failure is the same error in the same cell in both arms.
+    """
     results = []
     test_ids = {}
     for arm in (arm_a, arm_b):
@@ -748,24 +756,45 @@ def check_junit(arm_a: Arm, arm_b: Arm) -> list[CheckResult]:
         ]
         test_ids[arm.name] = sorted(_test_id(case) for case in cases)
         not_passed = []
+        failed_as_expected = []
         for case in cases:
             outcomes = [
                 child.tag for child in case if child.tag in ("failure", "error", "skipped")
             ]
-            if outcomes:
-                not_passed.append(f"{_test_id(case)}: {', '.join(outcomes)}")
+            test_id = _test_id(case)
+            # An expected failure may be named as pytest prints it, without the class.
+            if {test_id, case.get("name")} & expected_failures:
+                if outcomes == ["failure"]:
+                    failed_as_expected.append(test_id)
+                else:
+                    not_passed.append(
+                        f"{test_id}: expected to fail, got {', '.join(outcomes) or 'a pass'}"
+                    )
+            elif outcomes:
+                not_passed.append(f"{test_id}: {', '.join(outcomes)}")
+        names_run = {_test_id(case) for case in cases} | {case.get("name") for case in cases}
+        missing_expected = sorted(expected_failures - names_run)
         problems = []
         if len(cases) != EXPECTED_NOTEBOOK_TESTS:
             problems.append(f"{len(cases)} test cases, expected {EXPECTED_NOTEBOOK_TESTS}")
         if not_passed:
-            problems.append(f"{len(not_passed)} did not pass")
+            problems.append(f"{len(not_passed)} did not pass as required")
+        if missing_expected:
+            problems.append(f"expected failures not run: {', '.join(missing_expected)}")
+        summary = f"{len(cases)} test cases, all passed"
+        if failed_as_expected:
+            summary = (
+                f"{len(cases)} test cases: {len(cases) - len(failed_as_expected)} passed, "
+                f"{len(failed_as_expected)} failed as expected"
+            )
         results.append(
             CheckResult(
                 5,
                 arm.name,
                 not problems,
-                "; ".join(problems) or f"{len(cases)} test cases, all passed",
-                not_passed,
+                "; ".join(problems) or summary,
+                not_passed
+                + [f"{test_id}: failed as expected" for test_id in failed_as_expected],
             )
         )
     if len(test_ids) == 2:
@@ -876,6 +905,10 @@ def _notebook_cells(path: Path, normaliser: PathNormaliser) -> list[tuple[str, s
                 text = output.get("data", {}).get("text/plain")
                 if text is not None:
                     outputs.append(f"[text/plain]\n{_join(text)}")
+            elif kind == "error":
+                # An expected failure must fail in the same cell with the same error in
+                # both arms. The traceback is left out: it holds paths and colour codes.
+                outputs.append(f"[error]\n{output.get('ename')}: {output.get('evalue')}")
         cells.append((source, _stable_output(normaliser.text("\n".join(outputs)))))
     return cells
 
@@ -988,7 +1021,9 @@ def _first_difference(text_a: str, text_b: str, name_a: str, name_b: str) -> str
 ########
 
 
-def compare(arm_a: Arm, arm_b: Arm) -> list[CheckResult]:
+def compare(
+    arm_a: Arm, arm_b: Arm, expected_failures: frozenset[str] = frozenset()
+) -> list[CheckResult]:
     """Run every check on two loaded arms.
 
     Parameters
@@ -997,6 +1032,9 @@ def compare(arm_a: Arm, arm_b: Arm) -> list[CheckResult]:
         The first arm.
     arm_b
         The second arm.
+    expected_failures
+        Test ids, such as ``test_results_notebook[neonatal]``, that must fail in both
+        arms for check 5 to pass.
 
     Returns
     -------
@@ -1024,7 +1062,7 @@ def compare(arm_a: Arm, arm_b: Arm) -> list[CheckResult]:
         # Without the run directories, only the clone root can be normalised.
         normalisers = {arm.name: build_normaliser(arm, {}) for arm in (arm_a, arm_b)}
     results += check_test_freshness(arm_a, arm_b)
-    results += check_junit(arm_a, arm_b)
+    results += check_junit(arm_a, arm_b, expected_failures)
     results += check_notebooks(arm_a, arm_b, normalisers)
     return sorted(results, key=lambda result: result.check)
 
@@ -1062,6 +1100,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Fail on any difference, not only on a missing, stale or failed run.",
     )
     parser.add_argument("--report", type=Path, help="Also write the report to this file.")
+    parser.add_argument(
+        "--expected-failure",
+        action="append",
+        default=[],
+        metavar="TEST_ID",
+        help=(
+            "A test id, such as 'test_results_notebook[neonatal]', that must fail in both "
+            "arms. Repeat for more than one."
+        ),
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -1074,7 +1122,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"compare_arms: both arms are named {arm_a.name!r}.", file=sys.stderr)
         return 2
 
-    results = compare(arm_a, arm_b)
+    results = compare(arm_a, arm_b, frozenset(args.expected_failure))
     exit_status = exit_status_for(results, args.strict)
     report = render_report(arm_a, arm_b, results, args.strict, exit_status)
     print(report, end="")

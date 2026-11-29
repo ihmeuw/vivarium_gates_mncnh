@@ -163,6 +163,23 @@ def test_identical_arms_pass(arms: tuple[Path, list[str]]) -> None:
     assert "FAIL" not in report.read_text()
 
 
+def test_expected_failure_must_fail_in_both_arms(arms: tuple[Path, list[str]]) -> None:
+    root, arm_files = arms
+    expected = ["--strict", "--expected-failure", "test_results_notebook[neonatal]"]
+    passing = 'name="test_results_notebook[neonatal]" time="1.0"/>'
+    failing = (
+        'name="test_results_notebook[neonatal]" time="1.0"><failure message="x"/></testcase>'
+    )
+    # A test named as an expected failure that passes is not accepted.
+    assert compare_arms.main([*arm_files, *expected]) == 1
+    for arm in ("s1", "d"):
+        junit = root / "arms" / arm / "pytest.xml"
+        junit.write_text(junit.read_text().replace(passing, failing))
+    assert compare_arms.main([*arm_files, *expected]) == 0
+    # Without the option, the same failures fail the comparison.
+    assert compare_arms.main([*arm_files, "--strict"]) == 1
+
+
 def test_perturbed_value_fails_under_strict(arms: tuple[Path, list[str]]) -> None:
     root, arm_files = arms
     path = _result_file(root, "d", "ethiopia", TASK_IDS[0])
