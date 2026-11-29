@@ -1,0 +1,67 @@
+# ==========================================================================
+# MIC-7876 verification, arm S0: workflow_config.yaml at reduced scale, run by
+# vivarium-cluster-tools 4.10's YAML runner from main's conda environments.
+#
+# The simulation steps use the simulation environment. The guard and the results
+# tests use the artifact environment, because main runs the notebook tests there.
+#
+# Run `dagger run` from the root of the S0 clone: the paths in the steps,
+# including those inside the results_tests command, are relative to it.
+# The results view gives the results notebooks a folder that holds only the two
+# location runs of this workflow, so the tests read these simulations and not
+# results/emotive.
+# ==========================================================================
+workflow:
+  name: "mic7876_s0"
+  project: "proj_simscience"
+  queue: "all.q"
+  output_directory: /mnt/share/scratch/users/pnast/mic-7876/arms/s0/out
+  steps:
+    - name: "check_clean_working_tree"
+      type: python
+      environment: /mnt/share/scratch/users/pnast/mic-7876/envs/s0_artifact
+      resources:
+        memory_gb: 1
+        runtime: "00:01:00"
+      args:
+        path: src/vivarium_gates_mncnh/tools/check_working_tree.py
+
+    - name: run_simulation_ethiopia
+      type: simulation
+      environment: /mnt/share/scratch/users/pnast/mic-7876/envs/s0_simulation
+      resources:  # task runner resources
+        memory_gb: 4
+        runtime: "00:20:00"
+      args:
+        model_specification: src/vivarium_gates_mncnh/model_specifications/model_spec.yaml
+        branch_configuration: src/vivarium_gates_mncnh/model_specifications/branches/verification.yaml
+        artifact_path: /mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/artifacts/test_workflow/ethiopia.hdf
+
+    - name: run_simulation_pakistan
+      type: simulation
+      environment: /mnt/share/scratch/users/pnast/mic-7876/envs/s0_simulation
+      resources:  # task runner resources
+        memory_gb: 4
+        runtime: "00:20:00"
+      args:
+        model_specification: src/vivarium_gates_mncnh/model_specifications/model_spec.yaml
+        branch_configuration: src/vivarium_gates_mncnh/model_specifications/branches/verification.yaml
+        artifact_path: /mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/artifacts/test_workflow/pakistan.hdf
+
+    # A bash step, because the pytest step type cannot set an environment variable or
+    # run the results view first.
+    - name: "results_tests"
+      environment: /mnt/share/scratch/users/pnast/mic-7876/envs/s0_artifact
+      resources:
+        memory_gb: 2
+        runtime: "01:00:00"
+        cores: 4
+      command: >-
+        python src/vivarium_gates_mncnh/tools/verification/results_view.py
+        --view /mnt/share/scratch/users/pnast/mic-7876/arms/s0/view
+        --manifest /mnt/share/scratch/users/pnast/mic-7876/arms/s0/view.json
+        --run ethiopia=/mnt/share/scratch/users/pnast/mic-7876/arms/s0/out/ethiopia
+        --run pakistan=/mnt/share/scratch/users/pnast/mic-7876/arms/s0/out/pakistan
+        && MNCNH_RESULTS_BASE_DIR=/mnt/share/scratch/users/pnast/mic-7876/arms/s0/view
+        pytest tests/ -k results --runslow --numprocesses 4 -p no:cacheprovider
+        --junitxml=/mnt/share/scratch/users/pnast/mic-7876/arms/s0/pytest.xml
