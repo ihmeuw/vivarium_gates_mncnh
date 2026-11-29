@@ -56,6 +56,8 @@ workflow:
         memory_gb: 2
         runtime: "01:00:00"
         cores: 4
+        # The hemoglobin notebook reads a file under /snfs1, which only archive nodes mount.
+        requires_archive_node: true
       command: >-
         python src/vivarium_gates_mncnh/tools/verification/results_view.py
         --view /mnt/share/scratch/users/pnast/mic-7876/arms/s0/view
