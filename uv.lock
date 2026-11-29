@@ -5750,15 +5750,15 @@ cluster = [
 
 [[package]]
 name = "vivarium-config-tree"
-version = "5.2.1"
+version = "5.2.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "vivarium-build-utils" },
     { name = "vivarium-dependencies", extra = ["pyyaml"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8d/24/4c27dfa2edf943026eb67c8727df62359b5c03bb9bcbe5db0f3f2ef99636/vivarium_config_tree-5.2.1.tar.gz", hash = "sha256:ddbf59537b74ba0ca1bfed400f407d1077717b91212b867781b01e555e541df8", size = 35705, upload-time = "2026-09-22T18:33:56.105Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/64/2a/f5c605bacfe0ba212f243f487a3f73861378fe65bf8034b6c37f6b2b4cd0/vivarium_config_tree-5.2.2.tar.gz", hash = "sha256:939ce92b8bb2066746b944978498a5921c1904e8cc2a330e986faad554d1ee0b", size = 35404, upload-time = "2026-11-18T02:26:55.205Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3a/b8/c226d22a6967062305ff6de9f6ba081550a84ef3585312bb9f0adbf9b3c5/vivarium_config_tree-5.2.1-py3-none-any.whl", hash = "sha256:08c315e63541447c9e2ded832db9999d58c44d7899a1cfbd42b1705310d0a090", size = 13293, upload-time = "2026-09-22T18:33:54.763Z" },
+    { url = "https://files.pythonhosted.org/packages/d5/0d/87a02bf447823c5bd352f71a7922ef27fefafafc82c6c0f3527037ebf606/vivarium_config_tree-5.2.2-py3-none-any.whl", hash = "sha256:90cb5e1f8936c17eac7f0dd77481ee791c83549a9ce3c76e81efaf49e97e8b1c", size = 13295, upload-time = "2026-11-18T02:26:54.058Z" },
 ]
 
 [[package]]
@@ -5851,7 +5851,7 @@ tables = [
 
 [[package]]
 name = "vivarium-engine"
-version = "6.0.1"
+version = "6.0.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "dill" },
@@ -5860,9 +5860,9 @@ dependencies = [
     { name = "vivarium-config-tree" },
     { name = "vivarium-dependencies", extra = ["click", "loguru", "networkx", "numpy", "pandas", "pyarrow", "pyyaml", "scipy", "tables"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/20/0d/3cb47ac6e8120419d62949792c406b1863328bb41ea1d4c8e32eaeef5b92/vivarium_engine-6.0.1.tar.gz", hash = "sha256:2a815a096c220ea2ef0bc4c2c98a88c8456d189c3a1fc9e22d06f10ce4675c9b", size = 7219577, upload-time = "2026-10-28T23:48:08.698Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c8/d3/7196835377a0e8ac18c7a0070bd3cde9e156ba07a91b4e04119e2e4fc792/vivarium_engine-6.0.2.tar.gz", hash = "sha256:c397fcade3595cad6e00af6d76ac99b38ae51777a11125ea7419bcee984e402b", size = 7220029, upload-time = "2026-11-04T21:00:33.103Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/12/8d/cb67e6a08bb421ac773616b0baf5ac32e7816ea5f28b038515d84833645d/vivarium_engine-6.0.1-py3-none-any.whl", hash = "sha256:17c468425c308878afc6c4dd9099ad030c5af2da0707838cc9d35518f94e42ff", size = 184313, upload-time = "2026-10-28T23:48:06.619Z" },
+    { url = "https://files.pythonhosted.org/packages/c5/5b/f9b3c33bf0ceaec76e586840a9e0394e4a625d87b165e26fcbdb572d3149/vivarium_engine-6.0.2-py3-none-any.whl", hash = "sha256:355296114b4b1ac57c0d825ab045646832c291ba1fcc4ea0635166902d3f9e0c", size = 184299, upload-time = "2026-11-04T21:00:31.15Z" },
 ]
 
 [[package]]
@@ -6031,7 +6031,7 @@ cluster = [
 
 [[package]]
 name = "vivarium-public-health"
-version = "6.8.0"
+version = "6.8.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pandas" },
@@ -6041,22 +6041,22 @@ dependencies = [
     { name = "vivarium-engine" },
     { name = "vivarium-risk-distributions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/89/74/1467b529eb0f309be79cef570f0c970662d30477af41040040bbe71b10f8/vivarium_public_health-6.8.0.tar.gz", hash = "sha256:6221c11d210f0ea8fc3e6040277c3eb23621f1aadba447ae736b00746df19975", size = 250305, upload-time = "2026-10-21T17:54:40.925Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/db/fa/bd5aebc67ac6178c2e5ccb41db712f605690f8bd588a10fb537fcbd77930/vivarium_public_health-6.8.1.tar.gz", hash = "sha256:06b507c17cfdc6cbf34d163b49b0d650bad306851f62b68decde75f36c4d446f", size = 250605, upload-time = "2026-11-04T21:02:04.365Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/03/36/fcf578911bed12661a4a701f986b8bd11139627c61dc0241d031adb7d6fd/vivarium_public_health-6.8.0-py3-none-any.whl", hash = "sha256:e6cc8a179b28fc3715aa27eb1a1f5e53069b3accc0094485c21d37a0ac75cc98", size = 122113, upload-time = "2026-10-21T17:54:39.344Z" },
+    { url = "https://files.pythonhosted.org/packages/f0/af/703834002258b10fa8b9bb992a32b9c654ba5ddbd347afc2480eabe58f1b/vivarium_public_health-6.8.1-py3-none-any.whl", hash = "sha256:382866ee9ff2a486754f8a08ee6db878d2bb1b6c56a6ebfeb5de654d3133fa1c", size = 122147, upload-time = "2026-11-04T21:02:02.721Z" },
 ]
 
 [[package]]
 name = "vivarium-risk-distributions"
-version = "3.2.1"
+version = "3.2.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "vivarium-build-utils" },
     { name = "vivarium-dependencies", extra = ["numpy", "pandas", "scipy"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/20/00/5a15188d29b0cdf49aca61dc28c4e3f6d36b3d66a491720cb9bc3272ba8b/vivarium_risk_distributions-3.2.1.tar.gz", hash = "sha256:0ab909472068a6efc0b3d5df01d6c86737dd03c73be854eb8fd1817761d0d262", size = 30043, upload-time = "2026-09-22T18:34:03.074Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/09/3f/4f4988c7ab53c1366cdac03ef49eccbda8ceddc3ac2cd0e8f8ad7092c336/vivarium_risk_distributions-3.2.2.tar.gz", hash = "sha256:8257ae2f3615baa24ce5e166b8916d50d15d950177771a73d09f19c784c1f680", size = 29807, upload-time = "2026-11-02T17:58:23.722Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c7/3a/0afd7910c37e1d9d401b0fa494abc76bc6326a6a5c7b166f2fb22bc18135/vivarium_risk_distributions-3.2.1-py3-none-any.whl", hash = "sha256:b49fd31bea884ac22637079a7ac715c69290c41de2ff7875d222be938aff6086", size = 12215, upload-time = "2026-09-22T18:34:01.893Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/01/9707bbd32f89afb5c1ba70a44b3e2139c40fa7c6f2e236fda1b1ced624dd/vivarium_risk_distributions-3.2.2-py3-none-any.whl", hash = "sha256:174e8d38ebf78bfbabc8ef058aa29a7f5a3f7fa810517ae8be655049145ca740", size = 12215, upload-time = "2026-11-02T17:58:22.441Z" },
 ]
 
 [[package]]
