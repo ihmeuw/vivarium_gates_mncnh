@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Optional, Tuple
 
 import click
@@ -58,6 +59,36 @@ from vivarium_gates_mncnh.tools import build_artifacts, configure_logging_to_ter
         "the keys given with -r), so the command can run without a terminal."
     ),
 )
+@click.option(
+    "--caps-dir",
+    type=click.Path(path_type=Path),
+    default=None,
+    help="Folder of LBWSG RR caps, <location>.csv. Defaults to the one in the source tree.",
+)
+@click.option(
+    "--pafs-dir",
+    type=click.Path(path_type=Path),
+    default=None,
+    help=(
+        "Folder of calculated LBWSG PAFs, <location>/<file>.parquet. Defaults to the one "
+        "in the source tree."
+    ),
+)
+@click.option(
+    "--preterm-dir",
+    type=click.Path(path_type=Path),
+    default=None,
+    help=(
+        "Folder of late neonatal preterm prevalence, <location>/<file>.parquet. Defaults "
+        "to the one in the source tree."
+    ),
+)
+@click.option(
+    "--stillbirth-rrs",
+    type=click.Path(path_type=Path),
+    default=None,
+    help="IV iron stillbirth RR file. Defaults to the one in the source tree.",
+)
 @click.option("-v", "verbose", count=True, help="Configure logging verbosity.")
 @click.option(
     "--pdb",
@@ -73,10 +104,33 @@ def make_artifacts(
     replace_keys: Tuple[str, ...],
     resume: bool,
     assume_yes: bool,
+    caps_dir: Optional[Path],
+    pafs_dir: Optional[Path],
+    preterm_dir: Optional[Path],
+    stillbirth_rrs: Optional[Path],
     verbose: int,
     with_debugger: bool,
 ) -> None:
     configure_logging_to_terminal(verbose)
+    # A pipeline writes these generated files to its own output folder and names them
+    # here. The loader reads the paths module when it loads a key, so setting it before
+    # the build is enough for a build in this process.
+    generated_inputs = {
+        "LBWSG_RR_CAPS_DIR": caps_dir,
+        "CALCULATED_PAFS_DIR": pafs_dir,
+        "PRETERM_PREVALENCE_DIR": preterm_dir,
+        "IV_IRON_STILLBIRTH_RRS_CSV": stillbirth_rrs,
+    }
+    given = {name: path for name, path in generated_inputs.items() if path is not None}
+    if given and location == "all":
+        # An "all" build on the cluster builds each location in its own process.
+        raise click.UsageError(
+            "--caps-dir, --pafs-dir, --preterm-dir and --stillbirth-rrs apply only to a "
+            "single location (-l LOCATION)."
+        )
+    for name, path in given.items():
+        logger.info(f"Reading {name} from {path}.")
+        setattr(paths, name, path)
     main = handle_exceptions(build_artifacts, logger, with_debugger=with_debugger)
     main(
         location,
