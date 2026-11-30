@@ -10,7 +10,7 @@
 # vivarium-dagger 663016de1's YAML runner from the clone's locked .venv.
 set -euo pipefail
 R=/mnt/share/scratch/users/pnast/mic-7876
-COMMIT=1e26969
+COMMIT=19f5ae2
 ARM=s1
 A=$R/arms/$ARM
 C=$R/clones/$ARM

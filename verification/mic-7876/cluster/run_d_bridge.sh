@@ -11,7 +11,7 @@
 # dagger waits here for its Jobmon workflow, so this allocation must outlast it.
 set -euo pipefail
 R=/mnt/share/scratch/users/pnast/mic-7876
-COMMIT=1e26969
+COMMIT=19f5ae2
 ARM=d
 A=$R/arms/$ARM
 C=$R/clones/$ARM

@@ -19,7 +19,7 @@ ARM=s0
 A=$R/arms/$ARM
 C=$R/clones/s0
 # The branch commit whose verification files S0 takes (the other arms run the same one).
-COMMIT=SET_IN_FOLLOW_UP
+COMMIT=19f5ae2
 export PATH=$R/envs/s0_simulation/bin:$HOME/miniconda3/bin:/opt/slurm/bin:$PATH
 echo "== host $(hostname)  start $(date -Is)"
 
