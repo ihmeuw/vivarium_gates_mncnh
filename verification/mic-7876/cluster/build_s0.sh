@@ -5,13 +5,16 @@
 #SBATCH -c 8
 #SBATCH --mem=32G
 #SBATCH -t 04:00:00
-#SBATCH -o /mnt/share/scratch/users/pnast/mic-7876/logs/%x-%j.out
-# MIC-7876 G1: build the status-quo (S0) environments from MNCNH main with main's own
-# `make build-env`, holding Jobmon at 10.12.x, and smoke-check them.
+#SBATCH -o /mnt/share/scratch/users/pnast/mic-7876/option4/logs/%x-%j.out
+# MIC-7876 Option 4: clone MNCNH main at e3145fe and build the status-quo (S0)
+# environments from it with main's own `make build-env`, holding Jobmon at 10.12.x, and
+# smoke-check them. The environments install the clone in editable mode, so run_arm.sh
+# runs arm S0 in this clone. Option 1's S0 environments install Option 1's clone, so
+# they cannot serve this option.
 set -euo pipefail
-S=/mnt/share/scratch/users/pnast/mic-7876
-MAIN_COMMIT=329c8002f
-export UV_CACHE_DIR=$S/uv-cache
+S=/mnt/share/scratch/users/pnast/mic-7876/option4
+MAIN_COMMIT=e3145fe
+export UV_CACHE_DIR=$S/../uv-cache
 export PATH=$HOME/miniconda3/bin:/opt/slurm/bin:$PATH
 echo "== host $(hostname)  start $(date -Is)"
 

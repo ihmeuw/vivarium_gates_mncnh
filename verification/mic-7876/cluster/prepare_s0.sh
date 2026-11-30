@@ -1,31 +1,30 @@
 #!/bin/bash
-# MIC-7876: turn a clean checkout of MNCNH main 329c8002f into the S0 tree.
+# MIC-7876 Option 4: turn a clean checkout of MNCNH main into the S0 tree.
 #
-# S0 is main plus only the verification changes: commit A (the results notebooks'
-# base-directory parameter and its harness wiring) and the verification files under
-# verification/mic-7876/{model_specifications,tools} at the given branch commit.
-# Cherry-picking failed on the cluster: merging the notebooks
-# (merge=jupyternotebook in .gitattributes) aborted with "add_cacheinfo failed to
-# refresh" (Slurm job 16527672). So this applies the same changes as patches and checked
-# text edits, and fails loudly at the first step that does not apply.
+# S0 is main plus only the verification changes:
+# - commit A (8f5334a): the results notebooks' base-directory parameter and its harness
+#   wiring. Cherry-picking it failed on the cluster in Option 1: merging the notebooks
+#   (merge=jupyternotebook in .gitattributes) aborted with "add_cacheinfo failed to
+#   refresh" (Slurm job 16527672). So the notebook change is applied as a patch and the
+#   harness change as a checked text edit.
+# - the verification YAMLs, branch file and tools of the given branch commit;
+# - the removal of the two generated files that the slice regenerates, as on the branch.
+# The script stops at the first step that does not apply.
 #
 # Usage: prepare_s0.sh CLONE COMMIT
 set -euo pipefail
 C=$1
 G=$2
-BRANCH=pnast/mic-7876/dagger-pipeline
+MAIN=e3145fe
 A=8f5334a
 cd "$C"
-if [ "$(git rev-parse --short=9 HEAD)" != "329c8002f" ] || [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-    echo "refusing: $C is not a clean checkout of 329c8002f" >&2; exit 1
+if [ "$(git rev-parse --short=7 HEAD)" != "$MAIN" ] || [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "refusing: $C is not a clean checkout of $MAIN" >&2; exit 1
 fi
-git fetch -q origin "$BRANCH"
+git fetch -q origin pnast/mic-7876/dagger-pipeline
 
 # Commit A, notebooks: a parameters cell and the base_results_dir cell, per notebook.
-git diff "$A^" "$A" -- tests/model_notebooks/results/ > /tmp/mic7876-a-notebooks.$$.patch
-git apply --check /tmp/mic7876-a-notebooks.$$.patch
-git apply /tmp/mic7876-a-notebooks.$$.patch
-rm -f /tmp/mic7876-a-notebooks.$$.patch
+git diff "$A^" "$A" -- tests/model_notebooks/results/ | git apply --index
 
 # Commit A, harness: main's file differs from the branch's around the import and at the
 # NotebookTestRunner call (main passes environment_type="artifact"), so edit it directly.
@@ -66,13 +65,11 @@ p.write_text(head + sep + rest.replace(old, new, 1))
 PY
 
 # The verification YAMLs, branch file and tools, at their state in the given commit.
-git diff "$A" "$G" -- \
-    verification/mic-7876/model_specifications \
-    verification/mic-7876/tools \
-    > /tmp/mic7876-bg.$$.patch
-git apply --check /tmp/mic7876-bg.$$.patch
-git apply /tmp/mic7876-bg.$$.patch
-rm -f /tmp/mic7876-bg.$$.patch
+git checkout "$G" -- verification/mic-7876/model_specifications verification/mic-7876/tools
+
+# The generated files that the slice regenerates (see the branch's removal commit).
+git rm -q src/vivarium_gates_mncnh/data/hemoglobin_effects/iv_iron_stillbirth_rrs.csv \
+    src/vivarium_gates_mncnh/data/lbwsg_rr_caps/caps/ethiopia.csv
 
 python3 - <<'PY'
 import json
@@ -88,7 +85,7 @@ PY
 
 git add -A tests/model_notebooks verification/mic-7876
 git -c user.name=mic7876 -c user.email=mic7876@invalid commit -q -m \
-    "MIC-7876 S0: main 329c8002f plus the verification changes of $A and $G"
+    "MIC-7876 S0: main $MAIN plus the verification changes of $A and $G"
 git status --porcelain --untracked-files=no | grep . && { echo "tree not clean" >&2; exit 1; }
 git log --oneline -2
 git diff --stat HEAD~1 HEAD
