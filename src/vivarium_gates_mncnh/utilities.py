@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, List, Optional, Sequence, Tuple, Union
 
 import click
 import numpy as np
@@ -10,10 +10,12 @@ from vivarium.engine.framework.engine import Builder
 from vivarium.engine.framework.lookup import DEFAULT_VALUE_COLUMN
 from vivarium.engine.framework.randomness import get_hash
 from vivarium.engine.types import NumberLike, NumericArray
-from vivarium.interactive import Simulation
 from vivarium.public_health.causal_factor.utilities import pivot_categorical
 
 from vivarium_gates_mncnh.constants import metadata
+
+if TYPE_CHECKING:
+    from vivarium.interactive import Simulation
 
 # Bounds match vivarium_public_health to avoid NaN from ensemble distribution
 # ppf at distribution extremes.
@@ -297,7 +299,7 @@ def get_child_age_bins(_: Builder) -> pd.DataFrame:
 
 
 def _discover_pipeline(
-    sim: Simulation,
+    sim: "Simulation",
     must_contain: list[str],
     must_not_contain: tuple[str, ...] = (),
 ) -> str | None:
