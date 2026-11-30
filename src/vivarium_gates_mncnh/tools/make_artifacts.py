@@ -27,7 +27,11 @@ def running_from_cluster() -> bool:
 
 
 def check_for_existing(
-    output_dir: Path, location: str, append: bool, replace_keys: Tuple
+    output_dir: Path,
+    location: str,
+    append: bool,
+    replace_keys: Tuple,
+    assume_yes: bool = False,
 ) -> None:
     existing_artifacts = set(
         [
@@ -45,21 +49,32 @@ def check_for_existing(
 
     if existing:
         if not append:
-            click.confirm(
-                f"Existing artifacts found for {existing}. Do you want to delete and rebuild?",
-                abort=True,
-            )
+            if assume_yes:
+                logger.info(
+                    f"Existing artifacts found for {existing}; --yes given, rebuilding."
+                )
+            else:
+                click.confirm(
+                    f"Existing artifacts found for {existing}. Do you want to delete and rebuild?",
+                    abort=True,
+                )
             for loc in existing:
                 path = output_dir / f"{loc}.hdf"
                 logger.info(f"Deleting artifact at {str(path)}.")
                 path.unlink(missing_ok=True)
         elif replace_keys:
-            click.confirm(
-                f"Existing artifacts found for {existing}. If the listed keys {replace_keys} "
-                "exist, they will be deleted and regenerated. Do you want to delete and regenerate "
-                "them?",
-                abort=True,
-            )
+            if assume_yes:
+                logger.info(
+                    f"Existing artifacts found for {existing}; --yes given, regenerating "
+                    f"{replace_keys}."
+                )
+            else:
+                click.confirm(
+                    f"Existing artifacts found for {existing}. If the listed keys "
+                    f"{replace_keys} exist, they will be deleted and regenerated. Do you want "
+                    "to delete and regenerate them?",
+                    abort=True,
+                )
 
 
 def build_single(
@@ -77,6 +92,7 @@ def build_artifacts(
     replace_keys: Tuple,
     verbose: int,
     resume: bool = False,
+    assume_yes: bool = False,
 ) -> None:
     """Main application function for building artifacts.
     Parameters
@@ -104,6 +120,10 @@ def build_artifacts(
         Resume the previous ``-l all`` build in ``output_dir`` instead of
         starting fresh, rerunning only the locations that did not finish.
         Supported only for on-cluster ``all`` builds.
+    assume_yes
+        Answer yes to the question asked when an artifact already exists (delete and
+        rebuild it, or regenerate the replaced keys), so the build can run without a
+        terminal, as a pipeline step does.
     """
     import vivarium.cluster_tools as vct
 
@@ -119,7 +139,7 @@ def build_artifacts(
 
     # A resume keeps the finished artifacts, so skip the delete-and-rebuild prompt.
     if not resume:
-        check_for_existing(output_dir, location, append, replace_keys)
+        check_for_existing(output_dir, location, append, replace_keys, assume_yes)
 
     if location in metadata.LOCATIONS:
         build_single(location, years, output_dir, replace_keys)

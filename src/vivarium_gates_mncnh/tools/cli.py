@@ -48,6 +48,16 @@ from vivarium_gates_mncnh.tools import build_artifacts, configure_logging_to_ter
         "the locations that did not finish. Applies to on-cluster '-l all' builds only."
     ),
 )
+@click.option(
+    "-y",
+    "--yes",
+    "assume_yes",
+    is_flag=True,
+    help=(
+        "Answer yes when an artifact already exists (delete and rebuild it, or regenerate "
+        "the keys given with -r), so the command can run without a terminal."
+    ),
+)
 @click.option("-v", "verbose", count=True, help="Configure logging verbosity.")
 @click.option(
     "--pdb",
@@ -62,9 +72,19 @@ def make_artifacts(
     append: bool,
     replace_keys: Tuple[str, ...],
     resume: bool,
+    assume_yes: bool,
     verbose: int,
     with_debugger: bool,
 ) -> None:
     configure_logging_to_terminal(verbose)
     main = handle_exceptions(build_artifacts, logger, with_debugger=with_debugger)
-    main(location, years, output_dir, append or replace_keys, replace_keys, verbose, resume)
+    main(
+        location,
+        years,
+        output_dir,
+        append or replace_keys,
+        replace_keys,
+        verbose,
+        resume,
+        assume_yes,
+    )
