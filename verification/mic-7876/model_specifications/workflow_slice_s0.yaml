@@ -1,0 +1,124 @@
+# ==========================================================================
+# MIC-7876 Option 4, arm S0: the status quo for a one-location slice, run by
+# vivarium-cluster-tools 4.10's YAML runner from main's two conda environments.
+# The steps use the artifact environment, except lbwsg_pafs and the two
+# simulations, which use the simulation environment, as on main.
+#
+# The data steps are artifact_workflow.yaml reduced to Ethiopia, without the
+# hemoglobin per-draw steps (their committed outputs stay frozen). The
+# simulation and test steps are workflow_config.yaml at reduced scale, as in
+# Option 1. Pakistan runs on a frozen artifact, only so that the five results
+# notebooks can run.
+#
+# Run `dagger run` from the root of the S0 clone: the paths in the steps are
+# relative to it. The stillbirth, caps and PAF steps write into the clone's
+# source tree, as the status quo does.
+#
+# Differences from artifact_workflow.yaml, apart from the reduction:
+# - lbwsg_pafs has 6 hours, not 1: no measured time exists for its five phases.
+# - make_artifacts builds one location in its own process, so it has the
+#   memory, runtime and archive node that the status quo gives each location's
+#   task of an "all" build (10 GB, 3 hours).
+# ==========================================================================
+workflow:
+  name: "mic7876_slice_s0"
+  project: "proj_simscience"
+  queue: "all.q"
+  output_directory: /mnt/share/scratch/users/pnast/mic-7876/option4/arms/s0/out
+  steps:
+    - name: "check_clean_working_tree"
+      type: python
+      environment: &artifact_env /mnt/share/scratch/users/pnast/mic-7876/option4/envs/s0_artifact
+      resources:
+        memory_gb: 1
+        runtime: "00:01:00"
+      args:
+        path: src/vivarium_gates_mncnh/tools/check_working_tree.py
+
+    - name: "hemoglobin_iv_iron_stillbirth"
+      type: python
+      environment: *artifact_env
+      resources:
+        memory_gb: 16
+        runtime: "00:30:00"
+      args:
+        path: src/vivarium_gates_mncnh/data/hemoglobin_effects/hgb_birth_effect_generation.py
+
+    - name: "lbwsg_caps_ethiopia"
+      type: python
+      environment: *artifact_env
+      resources:
+        memory_gb: 16
+        runtime: "01:00:00"
+      args:
+        path: src/vivarium_gates_mncnh/data/lbwsg_rr_caps/generate_caps.py
+        keyword_args:
+          l: "Ethiopia"
+
+    - name: "lbwsg_pafs"
+      type: python
+      environment: &simulation_env /mnt/share/scratch/users/pnast/mic-7876/option4/envs/s0_simulation
+      resources:
+        memory_gb: 16
+        runtime: "06:00:00"
+        requires_archive_node: True
+      args:
+        path: src/vivarium_gates_mncnh/data/lbwsg_paf/code/run_paf_sim.py
+        keyword_args:
+          l: "Ethiopia"
+          artifact-env: *artifact_env
+          simulation-env: *simulation_env
+          output-dir: /mnt/share/scratch/users/pnast/mic-7876/option4/arms/s0/artifacts
+
+    # The artifact of lbwsg_pafs exists, so make_artifacts asks whether to delete and
+    # rebuild it, and the piped "y" answers yes.
+    - name: "make_artifacts"
+      environment: *artifact_env
+      command: 'bash -lc "yes y | make_artifacts -l Ethiopia -o /mnt/share/scratch/users/pnast/mic-7876/option4/arms/s0/artifacts/"'
+      resources:
+        memory_gb: 10
+        runtime: "03:00:00"
+        requires_archive_node: True
+
+    - name: run_simulation_ethiopia
+      type: simulation
+      environment: *simulation_env
+      resources:  # task runner resources
+        memory_gb: 4
+        runtime: "00:20:00"
+      args:
+        model_specification: src/vivarium_gates_mncnh/model_specifications/model_spec.yaml
+        branch_configuration: verification/mic-7876/model_specifications/branches/verification.yaml
+        artifact_path: /mnt/share/scratch/users/pnast/mic-7876/option4/arms/s0/artifacts/ethiopia.hdf
+
+    - name: run_simulation_pakistan
+      type: simulation
+      environment: *simulation_env
+      resources:  # task runner resources
+        memory_gb: 4
+        runtime: "00:20:00"
+      args:
+        model_specification: src/vivarium_gates_mncnh/model_specifications/model_spec.yaml
+        branch_configuration: verification/mic-7876/model_specifications/branches/verification.yaml
+        artifact_path: /mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/artifacts/emotive_with_live_hemoglobin_sd/pakistan.hdf
+
+    # A bash step, because the pytest step type cannot set an environment variable or
+    # run the results view first.
+    - name: "results_tests"
+      environment: *artifact_env
+      resources:
+        # 16 GB: four notebook kernels peaked at 11.2 GB in Option 1.
+        memory_gb: 16
+        runtime: "01:00:00"
+        cores: 4
+        # The hemoglobin notebook reads a file under /snfs1, which only archive nodes mount.
+        requires_archive_node: true
+      command: >-
+        python verification/mic-7876/tools/results_view.py
+        --view /mnt/share/scratch/users/pnast/mic-7876/option4/arms/s0/view
+        --manifest /mnt/share/scratch/users/pnast/mic-7876/option4/arms/s0/view.json
+        --run ethiopia=/mnt/share/scratch/users/pnast/mic-7876/option4/arms/s0/out/ethiopia
+        --run pakistan=/mnt/share/scratch/users/pnast/mic-7876/option4/arms/s0/out/pakistan
+        && MNCNH_RESULTS_BASE_DIR=/mnt/share/scratch/users/pnast/mic-7876/option4/arms/s0/view
+        pytest tests/ -k results --runslow --numprocesses 4 -p no:cacheprovider
+        --junitxml=/mnt/share/scratch/users/pnast/mic-7876/option4/arms/s0/pytest.xml
