@@ -164,7 +164,8 @@ def pipeline() -> Pipeline:
         # The hemoglobin notebook reads a file under /snfs1, which only archive nodes
         # mount. "constraints" is the Jobmon key that cluster-tools' NativeSpecification
         # uses for the archive feature. A --local run must ask for an archive node itself.
-        resources={"memory": 2, "runtime": 3600, "cores": 4, "constraints": "archive"},
+        # 16 GB: four notebook kernels exceed 2 GB; the --local run peaked at 11.2 GB.
+        resources={"memory": 16, "runtime": 3600, "cores": 4, "constraints": "archive"},
         name="results_tests",
     )
     return p

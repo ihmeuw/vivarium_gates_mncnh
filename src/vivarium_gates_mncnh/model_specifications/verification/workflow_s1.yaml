@@ -50,7 +50,9 @@ workflow:
     - name: "results_tests"
       environment: /mnt/share/scratch/users/pnast/mic-7876/clones/s1/.venv
       resources:
-        memory_gb: 2
+        # 16 GB: the status quo's 2 GB was killed for memory with four notebook kernels
+        # (Slurm 16528245, 16528881); the --local run peaked at 11.2 GB (Slurm 16510118).
+        memory_gb: 16
         runtime: "01:00:00"
         cores: 4
         # The hemoglobin notebook reads a file under /snfs1, which only archive nodes mount.
