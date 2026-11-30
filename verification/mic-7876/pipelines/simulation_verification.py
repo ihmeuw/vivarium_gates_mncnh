@@ -1,8 +1,9 @@
 """MIC-7876 Option 1, arm D: the production simulation steps plus the verification steps.
 
-This file is development scaffolding for the verification, not part of the model. The
-simulation steps come from :func:`vivarium_gates_mncnh.pipelines.simulation.add_simulation_steps`,
-the same function the production pipeline uses. Around them, this file adds what the
+This file is development scaffolding for the verification, not part of the model. Its
+simulation steps are stock simulation steps, written as in
+:func:`vivarium_gates_mncnh.pipelines.simulation.pipeline` but with the verification's
+branches, artifacts and psimulate options. Around them, this file adds what the
 comparison with the YAML arms needs:
 
 1. ``check_clean_working_tree``: the status quo's guard, with a sentinel output.
@@ -31,7 +32,7 @@ from pathlib import Path
 from vivarium.dagger.frontend import Pipeline
 
 from vivarium_gates_mncnh.constants import paths
-from vivarium_gates_mncnh.pipelines.simulation import PROJECT, add_simulation_steps
+from vivarium_gates_mncnh.pipelines.simulation import PROJECT
 
 HERE = Path(__file__).resolve().parent
 VERIFICATION_DIR = HERE.parent
@@ -98,13 +99,19 @@ def _verification_pipeline(root: Path) -> Pipeline:
         name="check_clean_working_tree",
     )
 
-    runs = add_simulation_steps(
-        p,
-        locations=LOCATIONS,
-        branches=BRANCHES,
-        options=SIMULATION_OPTIONS,
-        resources=SIMULATION_STEP_RESOURCES,
-    )
+    runs = {}
+    for location in LOCATIONS:
+        runs[location] = f"simulation/{location}"
+        p.add_simulation_step(
+            spec=paths.MODEL_SPEC_PATH,
+            branches=BRANCHES,
+            artifact=f"artifacts/{location}.hdf",
+            outputs=runs[location],
+            env=sys.prefix,
+            options={"project": PROJECT, **SIMULATION_OPTIONS},
+            resources=SIMULATION_STEP_RESOURCES,
+            name=f"simulation[{location}]",
+        )
 
     p.add_command_step(
         f"python {{script}} --view {view_dir} --manifest {{manifest}} "
