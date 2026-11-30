@@ -1,7 +1,20 @@
+import os
 from pathlib import Path
 
 import vivarium_gates_mncnh
 from vivarium_gates_mncnh.constants import metadata
+
+
+def _from_environment(variable: str, default: Path) -> Path:
+    """Return the path in environment variable ``variable`` if it is set, else ``default``.
+
+    A pipeline sets these to hand the files its steps generated to ``make_artifacts``.
+    Without them, the files are read from the source tree, where the status quo writes
+    them.
+    """
+    value = os.environ.get(variable)
+    return Path(value) if value else default
+
 
 BASE_DIR = Path(vivarium_gates_mncnh.__file__).resolve().parent
 
@@ -16,13 +29,23 @@ ANC_DATA_DIR = CLUSTER_DATA_DIR / "antenatal_care"
 HEMOGLOBIN_SCREENING_DATA_DIR = CLUSTER_DATA_DIR / "hemoglobin_screening"
 
 LBWSG_PAF_OUTPUTS_DIR = REPO_DATA_DIR / "lbwsg_paf" / "outputs"
-CALCULATED_PAFS_DIR = LBWSG_PAF_OUTPUTS_DIR / "paf_outputs"
-PRETERM_PREVALENCE_DIR = LBWSG_PAF_OUTPUTS_DIR / "preterm_prevalence_outputs"
+CALCULATED_PAFS_DIR = _from_environment(
+    "MNCNH_CALCULATED_PAFS_DIR", LBWSG_PAF_OUTPUTS_DIR / "paf_outputs"
+)
+PRETERM_PREVALENCE_DIR = _from_environment(
+    "MNCNH_PRETERM_PREVALENCE_DIR", LBWSG_PAF_OUTPUTS_DIR / "preterm_prevalence_outputs"
+)
 
-LBWSG_RR_CAPS_DIR = REPO_DATA_DIR / "lbwsg_rr_caps" / "caps"
+LBWSG_RR_CAPS_DIR = _from_environment(
+    "MNCNH_LBWSG_RR_CAPS_DIR", REPO_DATA_DIR / "lbwsg_rr_caps" / "caps"
+)
 STILLBIRTH_RATIO_DATA_DIR = REPO_DATA_DIR / "stillbirth_ratio"
 ORAL_IRON_DATA_DIR = REPO_DATA_DIR / "ifa_mms_gestation_shifts"
 HEMOGLOBIN_EFFECTS_DATA_DIR = REPO_DATA_DIR / "hemoglobin_effects"
+IV_IRON_STILLBIRTH_RRS_CSV = _from_environment(
+    "MNCNH_IV_IRON_STILLBIRTH_RRS_CSV",
+    HEMOGLOBIN_EFFECTS_DATA_DIR / "iv_iron_stillbirth_rrs.csv",
+)
 # Copied from /mnt/team/anemia/pub/emotive/mat_sep/pred_data.csv
 MATERNAL_SEPSIS_HEMOGLOBIN_SHIFT_CSV = (
     HEMOGLOBIN_EFFECTS_DATA_DIR / "sepsis_on_hemoglobin" / "pred_data.csv"

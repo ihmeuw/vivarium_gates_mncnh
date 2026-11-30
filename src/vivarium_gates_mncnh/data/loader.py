@@ -1222,7 +1222,7 @@ def load_iv_iron_lbwsg_effect_size(
 def load_iv_iron_stillbirth_rr(
     key: str, location: str, years: Optional[Union[int, str, List[int]]] = None
 ) -> pd.DataFrame:
-    filepath = paths.HEMOGLOBIN_EFFECTS_DATA_DIR / "iv_iron_stillbirth_rrs.csv"
+    filepath = paths.IV_IRON_STILLBIRTH_RRS_CSV
     data = pd.read_csv(filepath).drop("Unnamed: 0", axis=1)
     data = data.loc[data["location"] == location.lower()].drop("location", axis=1)
 
