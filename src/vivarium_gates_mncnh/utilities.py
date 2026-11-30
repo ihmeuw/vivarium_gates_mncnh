@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pathlib import Path
 from typing import TYPE_CHECKING, List, Optional, Sequence, Tuple, Union
 
@@ -299,7 +301,7 @@ def get_child_age_bins(_: Builder) -> pd.DataFrame:
 
 
 def _discover_pipeline(
-    sim: "Simulation",
+    sim: Simulation,
     must_contain: list[str],
     must_not_contain: tuple[str, ...] = (),
 ) -> str | None:
