@@ -87,11 +87,20 @@ CHECK_TITLES = {
 }
 MAX_LISTED_FILES = 20
 # Notebook outputs that change on every execution. The timestamp pattern is loguru's
-# default format. It requires the fraction of a second and the UTC offset, so that a date
+# default format. It requires the fraction of a second, and then either the UTC offset or
+# loguru's " | " separator (the notebooks' handler prints no offset), so that a date
 # printed as data, such as a simulation event time, is still compared.
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
-LOG_TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+ [+-]\d{2}:\d{2}")
+LOG_TIMESTAMP = re.compile(
+    r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+(?: [+-]\d{2}:\d{2}|(?= \| ))"
+)
 MEMORY_ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
+# Warnings name the kernel's temporary cell file, which holds the kernel's process id.
+KERNEL_PID = re.compile(r"ipykernel_\d+")
+INJECTED_PARAMETERS_TAG = "injected-parameters"
+# psimulate writes the keyspace's values in an order that varies from run to run. Task
+# ids come from each branch, not from this order, so the order is not compared.
+ORDER_INSENSITIVE_FILES = frozenset({"keyspace.yaml"})
 MAX_VALUE_LENGTH = 160
 
 
@@ -383,7 +392,9 @@ def build_normaliser(arm: Arm, specifications: dict[str, Any]) -> PathNormaliser
     if arm.view:
         replacements.append((arm.view, "<VIEW>"))
         for location, link in arm.links.items():
-            replacements.append((f"{arm.view}/{location}/{link}", f"<VIEW>/{location}/<RUN>"))
+            # The link and the run directory are two names for one folder, and the link
+            # resolves to the run directory, so both get the run's placeholder.
+            replacements.append((f"{arm.view}/{location}/{link}", f"<RUN:{location}>"))
             try:
                 run_time = datetime.strptime(link, "%Y_%m_%d_%H_%M_%S")
             except ValueError:
@@ -666,6 +677,8 @@ def check_specifications(
                     CheckResult(4, item, False, f"cannot parse: {_one_line(str(error))}")
                 )
                 continue
+            if file_name in ORDER_INSENSITIVE_FILES:
+                parsed = {name: _sort_scalar_lists(value) for name, value in parsed.items()}
             differences = diff_values(
                 parsed[arm_a.name], parsed[arm_b.name], arm_a.name, arm_b.name
             )
@@ -676,6 +689,18 @@ def check_specifications(
             )
             results.append(CheckResult(4, item, not differences, reason, differences))
     return results
+
+
+def _sort_scalar_lists(value: Any) -> Any:
+    """Return a copy of parsed YAML in which every list of scalars is sorted."""
+    if isinstance(value, dict):
+        return {key: _sort_scalar_lists(item) for key, item in value.items()}
+    if isinstance(value, list):
+        items = [_sort_scalar_lists(item) for item in value]
+        if all(not isinstance(item, (dict, list)) for item in items):
+            return sorted(items, key=lambda item: (type(item).__name__, str(item)))
+        return items
+    return value
 
 
 def diff_values(
@@ -894,8 +919,13 @@ def _notebook_cells(path: Path, normaliser: PathNormaliser) -> list[tuple[str, s
     notebook = json.loads(path.read_text())
     cells = []
     for cell in notebook.get("cells", []):
-        # The parameters cell that papermill injects holds the arm's view folder.
-        source = normaliser.text(_join(cell.get("source", "")))
+        # The parameters cell that papermill injects holds only the arm's view folder,
+        # and papermill wraps a long path over several lines, so its source is not
+        # compared. Its place is kept so that the other cells stay aligned.
+        if INJECTED_PARAMETERS_TAG in cell.get("metadata", {}).get("tags", []):
+            source = "<INJECTED PARAMETERS>"
+        else:
+            source = normaliser.text(_join(cell.get("source", "")))
         outputs = []
         for output in cell.get("outputs", []):
             kind = output.get("output_type")
@@ -919,6 +949,7 @@ def _stable_output(text: str) -> str:
     # codes are removed only so that the report shows readable lines.
     text = ANSI_ESCAPE.sub("", text)
     text = LOG_TIMESTAMP.sub("<TIME>", text)
+    text = KERNEL_PID.sub("ipykernel_<PID>", text)
     return MEMORY_ADDRESS.sub(" at <ADDR>", text)
 
 

@@ -65,6 +65,10 @@ def _write_arm(root: Path, arm: str, started_at: datetime) -> Path:
             }
         }
         (run_dir / "model_specification.yaml").write_text(yaml.dump(specification))
+        # psimulate writes the keyspace's values in a varying order.
+        scenarios = ["baseline", "mms_total_scaleup"]
+        keyspace = {"intervention.scenario": scenarios if arm == "s1" else scenarios[::-1]}
+        (run_dir / "keyspace.yaml").write_text(yaml.dump(keyspace))
         locations[location] = str(run_dir)
 
     # The view links carry each run's psimulate timestamp, which differs between arms.
@@ -91,10 +95,20 @@ def _write_arm(root: Path, arm: str, started_at: datetime) -> Path:
 
     # A log timestamp and a memory address change on every execution, so they differ
     # between the arms and must be normalised.
-    hour, address = (9, "7f589e262e50") if arm == "s1" else (10, "7f275eff4f50")
+    # So do the kernel's process id, and papermill's wrapping of a long injected path.
+    hour, address, pid = (
+        (9, "7f589e262e50", 3233136) if arm == "s1" else (10, "7f275eff4f50", 3240671)
+    )
     log_line = (
         f"\x1b[32m2026-12-01 {hour:02d}:50:18.602 -08:00\x1b[0m | WARNING  | "
         "module:function:12 - a warning\n"
+        f"2026-12-01 {hour:02d}:50:19.110 | INFO     | module:function:13 - no offset\n"
+        f"/tmp/ipykernel_{pid}/787536771.py:3: SettingWithCopyWarning: \n"
+    )
+    injected = (
+        [f'results_base_dir = "{view}"\n']
+        if arm == "s1"
+        else ["results_base_dir = (\n", f'    "{view}"\n', ")\n"]
     )
     for notebook in NOTEBOOKS:
         cells = [
@@ -102,7 +116,7 @@ def _write_arm(root: Path, arm: str, started_at: datetime) -> Path:
                 "cell_type": "code",
                 "execution_count": 1,
                 "metadata": {"tags": ["injected-parameters"]},
-                "source": [f'results_base_dir = "{view}"\n'],
+                "source": injected,
                 "outputs": [],
             },
             {
