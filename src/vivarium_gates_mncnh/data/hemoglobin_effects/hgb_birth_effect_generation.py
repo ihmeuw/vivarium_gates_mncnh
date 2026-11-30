@@ -484,12 +484,15 @@ def calculate_and_save_iv_iron_lbwsg_shifts(results_directory, draw):
     )
 
 
-def calculate_iv_iron_stillbirth_effects():
+def calculate_iv_iron_stillbirth_effects(
+    output_path: Path = _DIR / "iv_iron_stillbirth_rrs.csv",
+):
     """Calculates relative risk of IV iron on stillbirth specific to
     hemoglobin exposure level. Depends on effect size and threshold of
     IV iron intervention and hemoglobin team's estimates of hemoglobin's
     effect on stillbirth. Calculates all draws at once and is not
-    sex or age specific."""
+    sex or age specific. Writes the result to ``output_path``, which defaults to
+    the file in the source tree that make_artifacts reads."""
     # takes about 7 minutes to run
     bop_rrs = load_bop_rrs("stillbirth").sort_values(by="risk")
     exposure_levels = sorted(get_gbd_exposure_levels())
@@ -515,9 +518,23 @@ def calculate_iv_iron_stillbirth_effects():
     effects = effects.pivot_table(
         index=["location", "exposure"], values="value", columns="draw"
     ).reset_index()
-    effects.to_csv(_DIR / "iv_iron_stillbirth_rrs.csv")
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    effects.to_csv(output_path)
     return effects
 
 
 if __name__ == "__main__":
-    calculate_iv_iron_stillbirth_effects()
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="Calculate the IV iron effect on stillbirth for every location and draw."
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        default=_DIR / "iv_iron_stillbirth_rrs.csv",
+        help="CSV file to write. Defaults to the file in the source tree.",
+    )
+    calculate_iv_iron_stillbirth_effects(parser.parse_args().output)
