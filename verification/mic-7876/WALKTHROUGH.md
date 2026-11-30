@@ -53,8 +53,21 @@ continues the dagger work, and it gives enough detail to reproduce every run.
 - All cluster runs took place on 2026-11-29 and were charged to `proj_simscience` on
   `all.q`. Times are US Pacific (-08:00).
 - "Stock simulation step" means dagger's own `add_simulation_step`. "Results view" means
-  the folder of links that `tools/verification/results_view.py` builds for the notebooks
-  (see [The results view](#the-results-view)).
+  the folder of links that `verification/mic-7876/tools/results_view.py` builds for the
+  notebooks (see [The results view](#the-results-view)).
+
+The verification files moved in commit 19f5ae2, after the runs. This document gives
+each file at its current path, except where it describes what ran: the arms table, [Reproducing
+the runs](#reproducing-the-runs), the run history and the commit list use the paths at
+1e26969, where the runs took place. The moves were:
+
+| At 1e26969 (the runs) | Now |
+| --- | --- |
+| `src/vivarium_gates_mncnh/model_specifications/branches/verification.yaml` | `verification/mic-7876/model_specifications/branches/verification.yaml` (unchanged) |
+| `src/vivarium_gates_mncnh/model_specifications/verification/workflow_s0.yaml` and `workflow_s1.yaml` | `verification/mic-7876/model_specifications/` (only the paths they name changed) |
+| `src/vivarium_gates_mncnh/tools/verification/results_view.py` and `compare_arms.py` | `verification/mic-7876/tools/` (unchanged) |
+| `tests/test_verification_compare.py` | `verification/mic-7876/tests/test_compare_arms.py`, with `conftest.py` beside it |
+| `src/vivarium_gates_mncnh/pipelines/verification.py` | `src/vivarium_gates_mncnh/pipelines/simulation.py` (the model's pipeline) and `verification/mic-7876/pipelines/simulation_verification.py` (arm D) |
 
 ## Summary
 
@@ -71,8 +84,8 @@ rule applied to the whole design. No step runs an MNCNH script that starts psimu
 itself. The stock step runs `psimulate run` as its own command, and it owns the run
 directory, the completeness check (`_SUCCESS`) and the staleness hashing, which is the
 hash of a step's command and inputs that dagger uses to decide whether the step must run
-again. That stock behavior is what this work verifies. [Steps 2 and
-3](#steps-2-and-3-the-stock-simulation-steps) explain the rule in detail.
+again. That stock behavior is what this work verifies. [The model's
+pipeline](#the-models-pipeline-pipelinessimulationpy) explains the rule in detail.
 
 The work is on the branch `pnast/mic-7876/dagger-pipeline`. The branch starts from the
 head of PR #424 (17337d6), which is the single-environment uv work replayed for `main`.
@@ -108,7 +121,7 @@ pytest step that runs the five results notebooks. It does not cover the data-gen
 half (`artifact_workflow.yaml`).
 
 The reduced run is defined by
-`src/vivarium_gates_mncnh/model_specifications/branches/verification.yaml`, a reduced
+`verification/mic-7876/model_specifications/branches/verification.yaml`, a reduced
 copy of `scenarios.yaml`: Ethiopia and Pakistan, input draws 115 and 60, 10 random seeds,
 4 scenarios and a population of 20,000. That is 80 simulations per location and 160 per
 arm. [The reduced run](#the-reduced-run) compares it with `scenarios.yaml` and gives the
@@ -126,6 +139,10 @@ they run the same model on the same inputs.
 | S1 | the branch at 1e26969 | the clone's single `.venv`, built from `uv.lock` by `uv sync --locked` (vivarium-dagger 0.1.1.dev34+g663016de1, numpy 2.4.6) | the YAML runner of vivarium-dagger 663016de1 | `src/vivarium_gates_mncnh/model_specifications/verification/workflow_s1.yaml` |
 | D | the branch at 1e26969 | the same kind of `.venv` as S1 | the dagger Python pipeline, `dagger run -c vivarium_gates_mncnh.pipelines.verification`, through the Jobmon bridge | `src/vivarium_gates_mncnh/pipelines/verification.py` |
 | d-local | the branch at 5e1fffb | the same kind of `.venv` as S1 | the same pipeline as D, run with `dagger run --local` (every step in one Slurm allocation) | `src/vivarium_gates_mncnh/pipelines/verification.py` |
+
+The code and entry points in the table are those at the commits that ran, in the
+layout of 1e26969. [Conventions](#conventions-used-in-this-document) maps them to the
+current paths.
 
 Three pairs were compared:
 
@@ -330,7 +347,7 @@ The dagger Python pipeline runs the simulations differently. Its stock simulatio
 runs `psimulate run` as one task, and psimulate then starts its own nested Jobmon
 workflow with its own command-line settings. The pipeline definition therefore passes
 the YAML runner's per-task settings to psimulate explicitly (see [Steps 2 and
-3](#steps-2-and-3-the-stock-simulation-steps)). The difference in Jobmon topology that
+3](#steps-2-and-3-the-simulation-steps)). The difference in Jobmon topology that
 results is reported, and it is not an equivalence failure.
 
 ### Manual steps outside the YAMLs
@@ -723,145 +740,73 @@ verification runs work. The first runs found the [three problems in
 
 ## The dagger pipeline definition
 
-Arm D is the file `src/vivarium_gates_mncnh/pipelines/verification.py`. It was added in
-commit 249f886 (D) and changed three times by the run-to-run fixes: f599214 (E) changed
-the default artifact folder to `emotive`, ac64284 (F) added the archive constraint to the
-results tests, and 1e26969 (I) raised their memory to 16 GB. The version described here
-is the one at 1e26969, which every final run used. The definition does the same work as
-the two YAML arms, `model_specifications/verification/workflow_s0.yaml` and
-`workflow_s1.yaml`, so that the arms can be compared.
+The definition is in two files, which keep apart what would merge to `main` and what
+exists only for this verification:
 
-It is run from the clone root, in the clone's `.venv`:
-
-```bash
-MNCNH_PIPELINE_ROOT=/path/to/root dagger run -c vivarium_gates_mncnh.pipelines.verification
-```
-
-`dagger run -c` takes a module path here and a YAML file for the YAML arms; at 663016de1
-the runner dispatches on the file suffix. The two kinds of D run in this work add
-`--local` (`verification/mic-7876/cluster/run_d_local.sh`), which runs every step in the
-batch allocation, or `-P proj_simscience`
-(`verification/mic-7876/cluster/run_d_bridge.sh`), which runs every step through the
-Jobmon bridge.
-
-### Module constants
-
-```python
-REPO_ROOT = Path(__file__).resolve().parents[3]
-ENV = sys.prefix
-```
-
-`REPO_ROOT` is the clone root. The package is installed in editable mode, so this file
-lives in the clone at `src/vivarium_gates_mncnh/pipelines/verification.py`, and three
-parents up is the root. `ENV` is the environment that `dagger` itself runs in, which is
-the clone's `.venv`. Every step names `ENV`, so every step runs in the same environment
-as arm S1's YAML steps.
-
-`MODEL_SPEC` is `model_specifications/model_spec.yaml` and `BRANCHES` is
-`model_specifications/branches/verification.yaml`, both under `REPO_ROOT`. The branches
-file is the [reduced run](#the-reduced-run) shared by all arms. The file's comments record
-why each scenario and the seed count are there.
-
-`RESOURCES = {"project": "proj_simscience", "queue": "all.q"}` is the pipeline's default
-for every step. A step's own `resources` override it key by key. Step `runtime` values
-are in seconds.
-
-### The pipeline object and the environment variables
-
-```python
-output_root = os.environ.get(PIPELINE_ROOT_VARIABLE)
-if not output_root:
-    raise RuntimeError(...)
-artifact_dir = Path(os.environ.get(ARTIFACT_DIR_VARIABLE) or DEFAULT_ARTIFACT_DIR)
-
-p = Pipeline(
-    output_root,
-    run_name=RUN_NAME,
-    root_inputs={
-        f"artifacts/{location}.hdf": artifact_dir / f"{location}.hdf"
-        for location in LOCATIONS
-    },
-    resources=RESOURCES,
-)
-```
-
-The definition reads three environment variables, two itself and one through the test
-harness:
-
-| Variable | Required | Meaning |
+| File | Kind | What it holds |
 | --- | --- | --- |
-| `MNCNH_PIPELINE_ROOT` | yes | The output root. Every output is under `<root>/verification`, and dagger keeps its state in `<root>/.dagger/verification`. If it is missing or empty, `pipeline()` raises `RuntimeError` with an example, before dagger builds anything. |
-| `MNCNH_VERIFICATION_ARTIFACT_DIR` | no | The folder that holds `ethiopia.hdf` and `pakistan.hdf`. The default is `/mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/artifacts/emotive`, the artifacts that `model_spec.yaml` names. |
-| `MNCNH_RESULTS_BASE_DIR` | set by the `results_tests` command | `test_results_notebook` in `tests/model_notebooks/test_notebooks.py` passes it to each results notebook as the papermill parameter `results_base_dir`. Without it, the notebooks read the shared results folder as before. |
+| `src/vivarium_gates_mncnh/pipelines/simulation.py` | the model's pipeline (would merge) | `pipeline()`, which adds one stock simulation step per location for the current model run |
+| `verification/mic-7876/pipelines/simulation_verification.py` | verification scaffolding | arm D: the same stock simulation steps on the frozen Option 1 artifacts, with the reduced branch file and the YAML runner's per-task settings, plus the guard, the results view and the notebook tests |
 
-The run scripts set `MNCNH_PIPELINE_ROOT` to `R/arms/<arm>/root` and leave the artifact
-folder at its default. The two artifacts are declared as root inputs under the keys
-`artifacts/ethiopia.hdf` and `artifacts/pakistan.hdf`, so the simulation steps name them
-by key, and dagger records their state.
+Option 1's runs used an earlier, single-file form of arm D,
+`src/vivarium_gates_mncnh/pipelines/verification.py` at 1e26969, which read its output
+root and artifact folder from environment variables. Commit 19f5ae2 split it into the
+two files above and removed the environment variables. `dagger show` of arm D before and
+after the split differs only in moved paths and in the two scripts becoming declared
+inputs; every psimulate command, option and resource is identical. At first the two
+files shared a helper, `add_simulation_steps()`; commit c915b6c removed it, so that
+each file writes its simulation steps out, and `dagger show` of arm D, d-local and the
+model's pipeline is identical before and after that commit. The run scripts at the
+head of the branch use the split form, but the copies that reproduce Option 1 are
+those in c4eeee9 (see [Reproducing the runs](#reproducing-the-runs)).
 
-The default artifact folder was `test_workflow` at 249f886, because `main`'s
-`workflow_config.yaml` names those artifacts. Commit f599214 moved it to `emotive` (see
-[problem 1](#1-the-test_workflow-artifacts-are-stale)).
-
-The view folder is computed next:
-
-```python
-run_dir = (p.output_root / p.run_name).resolve()
-view_dir = _command_path(run_dir / "results_view")
-```
-
-dagger resolves every key under the resolved output root joined with the run name. The
-view folder is not a declared output, because dagger cannot declare a folder as a
-command step's output, so the definition computes its path the same way, to put it
-beside the manifest `results_view.json`.
-
-`_command_path` quotes a path for the shell with `shlex.quote` and doubles any `{` or `}`
-in it. A command step reads its command as a `str.format` template, in which `{head}`,
-`{manifest}` and the like are replaced by the paths of declared inputs and outputs. A
-literal brace in a path would otherwise be read as a placeholder.
-
-### Step 1: the working-tree guard
+### The model's pipeline: `pipelines/simulation.py`
 
 ```python
-p.add_command_step(
-    f"cd {repo} && python src/vivarium_gates_mncnh/tools/check_working_tree.py "
-    "&& git rev-parse HEAD > {head}",
-    outputs={"head": "guard/head.txt"},
-    env=ENV,
-    resources={"memory": 1, "runtime": 60},
-    name="check_clean_working_tree",
-)
-```
+PROJECT = "proj_simscience"
 
-The status quo's first step runs `tools/check_working_tree.py` as a YAML `python` step,
-with 1 GB and one minute. dagger has no step type that produces nothing: every step must
-declare at least one output. The guard therefore runs as a command step and writes the
-commit it checked to `guard/head.txt`. That file is useful in its own right, because it
-records which commit the arm ran. The resources (1 GB, 60 s) are those of the YAML step.
-The f-string supplies the clone path, and the plain string after it keeps `{head}` as a
-placeholder for dagger.
 
-### Steps 2 and 3: the stock simulation steps
-
-```python
-for location in LOCATIONS:
-    p.add_simulation_step(
-        spec=MODEL_SPEC,
-        branches=BRANCHES,
-        outputs=f"simulation/{location}",
-        env=ENV,
-        artifact=f"artifacts/{location}.hdf",
-        options=SIMULATION_OPTIONS,
-        resources={"memory": 4, "runtime": 14400},
-        name=f"simulation[{location}]",
+def pipeline() -> Pipeline:
+    run_name = paths.MODEL_RESULTS_DIR
+    locations = [location.lower() for location in metadata.LOCATIONS]
+    p = Pipeline(
+        paths.PIPELINE_ROOT,
+        run_name=run_name,
+        root_inputs={
+            f"artifacts/{location}.hdf": paths.ARTIFACT_ROOT / run_name / f"{location}.hdf"
+            for location in locations
+        },
+        resources={"project": PROJECT},
     )
+    for location in locations:
+        p.add_simulation_step(
+            spec=paths.MODEL_SPEC_PATH,
+            branches=paths.BRANCHES_DIR / "scenarios.yaml",
+            artifact=f"artifacts/{location}.hdf",
+            outputs=f"simulation/{location}",
+            env=sys.prefix,
+            options={"project": PROJECT},
+            resources={"memory": 4, "runtime": 24 * 3600},
+            name=f"simulation[{location}]",
+        )
+    return p
 ```
 
-Each location is one stock `add_simulation_step`. The step names follow the convention
-for a step fanned out over locations, `<step>[<location>]`, that was set in MIC-7768, a
-linked ticket.
+A researcher runs it from the repository root with
+`dagger run -c vivarium_gates_mncnh.pipelines.simulation`. Every path comes from
+`constants/paths.py`, which gained `BRANCHES_DIR` and `PIPELINE_ROOT` for this. Each
+location is one stock `add_simulation_step`, named `<step>[<location>]` as MIC-7768, a
+linked ticket, set for steps fanned out over locations. Each step reads its artifact by
+the key `artifacts/<location>.hdf`, a root input here, which lets a later pipeline put a
+step that builds the artifact in front of it.
 
-Every psimulate run in this pipeline is a stock simulation step, and none is a command
+Two lines remain that dagger could make unnecessary: `env=sys.prefix` (dagger requires an
+environment on every simulation step and has no pipeline-wide default) and the
+`"project"` in `options` (the simulation step requires it even when `Pipeline(resources=...)`
+already sets the project). [Requests for the dagger alpha](#requests-for-the-dagger-alpha)
+lists them with three others.
+
+Every psimulate run in the pipeline is a stock simulation step, and none is a command
 step that runs an MNCNH script which then calls psimulate. This is the dagger behavior
 the work sets out to verify. The stock step runs `psimulate run` as its own command, and
 dagger owns the rest:
@@ -881,26 +826,92 @@ A script that launched psimulate itself would hide all of that from dagger, and 
 would test the script, not dagger. `tools/run_main_sim.py`, `run_paf_sim.py` and
 `run_paf_sim_step.py` stay out of the pipeline for that reason.
 
-The `options` pass psimulate the same per-task settings the YAML runner gives each
-simulation task. The YAML runner puts every simulation task straight into the run's one
-Jobmon workflow and applies the step's `resources` (`memory_gb: 4`, `runtime:
-"00:20:00"`) to each task, with a 30-minute backup frequency and its default attempt
-count (see [How the YAML runner runs them](#how-the-yaml-runner-runs-them)). The stock
-step instead runs `psimulate run` once, and psimulate starts its own nested Jobmon
-workflow with psimulate's CLI defaults. Without explicit options, the arms would
-therefore differ in memory, runtime, attempts and backups for every simulation task.
+The step's own `resources` are those of the one dagger task that runs `psimulate run`.
+psimulate holds that node, or that local process, until its nested Jobmon workflow ends,
+so the step needs the runtime of the whole simulation, not of one simulation task. The
+model's pipeline asks for 4 GB and 24 h.
+
+### Arm D: `verification/mic-7876/pipelines/simulation_verification.py`
+
+The file has one entry function per arm, each with its output root written out, so no
+environment variables are needed:
+
+```bash
+dagger run -c verification/mic-7876/pipelines/simulation_verification.py:pipeline_d -P proj_simscience
+dagger run -c verification/mic-7876/pipelines/simulation_verification.py:pipeline_d_local --local
+```
+
+`pipeline_d` writes under `R/arms/d/root` and `pipeline_d_local` under
+`R/arms/d-local/root`. Both build the same pipeline with `run_name="verification"`, the
+two frozen Option 1 artifacts (`artifacts/emotive/{ethiopia,pakistan}.hdf`) as root
+inputs, and the two scripts the steps run (`tools/check_working_tree.py` and
+`verification/mic-7876/tools/results_view.py`) as root inputs as well, so dagger passes
+them by path and records them. `run_d_bridge.sh` and `run_d_local.sh` call these entry
+functions from the root of the arm's clone.
+
+#### Step 1: the working-tree guard
+
+```python
+p.add_command_step(
+    f"cd {repo} && python {{guard}} && git rev-parse HEAD > {{head}}",
+    inputs={"guard": "scripts/check_working_tree.py"},
+    outputs={"head": "guard/head.txt"},
+    env=sys.prefix,
+    resources={"memory": 1, "runtime": 60},
+    name="check_clean_working_tree",
+)
+```
+
+The status quo's first step runs `tools/check_working_tree.py` as a YAML `python` step,
+with 1 GB and one minute. dagger has no step type that produces nothing: every step must
+declare at least one output. The guard therefore runs as a command step and writes the
+commit it checked to `guard/head.txt`, which also records which commit the arm ran. The
+guard checks the tree it runs in, and dagger has no per-step working folder, so the
+command changes to the clone root first. `{{guard}}` and `{{head}}` become dagger's
+`{guard}` and `{head}` placeholders; the clone root is the one literal path, quoted for
+the shell.
+
+#### Steps 2 and 3: the simulation steps
+
+```python
+runs = {}
+for location in LOCATIONS:
+    runs[location] = f"simulation/{location}"
+    p.add_simulation_step(
+        spec=paths.MODEL_SPEC_PATH,
+        branches=BRANCHES,
+        artifact=f"artifacts/{location}.hdf",
+        outputs=runs[location],
+        env=sys.prefix,
+        options={"project": PROJECT, **SIMULATION_OPTIONS},
+        resources=SIMULATION_STEP_RESOURCES,
+        name=f"simulation[{location}]",
+    )
+```
+
+These are the same stock simulation steps as in `pipelines/simulation.py`, on the same
+model specification, with the reduced branch file (`verification/mic-7876/model_specifications/branches/verification.yaml`,
+[the reduced run](#the-reduced-run)) and with `options` that give psimulate the same
+per-task settings the YAML runner gives each simulation task. The YAML runner puts every
+simulation task straight into the run's one Jobmon workflow and applies the step's
+`resources` (`memory_gb: 4`, `runtime: "00:20:00"`) to each task, with a 30-minute
+backup frequency and its default attempt count (see [How the YAML runner runs
+them](#how-the-yaml-runner-runs-them)). The stock step instead runs `psimulate run` once,
+and psimulate starts its own nested Jobmon workflow with psimulate's CLI defaults.
+Without explicit options, the arms would differ in memory, runtime, attempts and backups
+for every simulation task.
 
 ```python
 SIMULATION_OPTIONS = {
-    "project": "proj_simscience",
     "queue": "all.q",
     "peak_memory": 4,
     "max_runtime": "00:20:00",
     "max_attempts": 2,
-    # psimulate takes the backup interval in minutes.
+    # psimulate takes the backup interval in minutes; the YAML runner's is 1800 s.
     "backup_freq": 30,
     "no_slack": True,
 }
+SIMULATION_STEP_RESOURCES = {"memory": 4, "runtime": 14400}
 ```
 
 | YAML runner, per simulation task | psimulate option in arm D |
@@ -913,27 +924,26 @@ SIMULATION_OPTIONS = {
 | no counterpart | `no_slack: True`, so that psimulate posts no Slack notice |
 
 Patrick Nast decided at G0 to keep Jobmon's default of two attempts, and since the YAML
-default is `max_attempts: 2`, the definition passes `max_attempts=2` to psimulate to
-match.
-
-The step's own `resources` are a different thing. They are the resources of the one
-dagger task that runs `psimulate run`. psimulate holds that node, or that local process,
-until its nested workflow ends, so the step asks for 4 GB and 14,400 s (4 h), far more
-runtime than one simulation task. These resources apply only when the step runs through
-the Jobmon bridge. The resulting difference in Jobmon topology, one dagger task per
-location that waits on a nested psimulate workflow, against one flat workflow of
+default is `max_attempts: 2`, arm D passes `max_attempts=2` to psimulate to match. The
+step resources (4 GB, 14,400 s) cover the nested run at this scale and apply only
+through the Jobmon bridge. The resulting difference in Jobmon topology, one dagger task
+per location that waits on a nested psimulate workflow, against one flat workflow of
 simulation tasks in the YAML arms, is an orchestration difference and not an equivalence
 failure.
 
-### Step 4: the results view
+#### Step 4: the results view
 
 ```python
 p.add_command_step(
-    f"python {_command_path(RESULTS_VIEW_SCRIPT)} --view {view_dir} "
-    "--manifest {manifest} --run ethiopia={eth} --run pakistan={pak}",
-    inputs={"eth": "simulation/ethiopia", "pak": "simulation/pakistan"},
+    f"python {{script}} --view {view_dir} --manifest {{manifest}} "
+    "--run ethiopia={eth} --run pakistan={pak}",
+    inputs={
+        "script": "scripts/results_view.py",
+        "eth": runs["ethiopia"],
+        "pak": runs["pakistan"],
+    },
     outputs={"manifest": "results_view.json"},
-    env=ENV,
+    env=sys.prefix,
     name="results_view",
 )
 ```
@@ -942,12 +952,14 @@ The results view gives the notebooks a folder of the shape they expect, holding 
 this arm's runs. [The results view](#the-results-view) in the verification design
 explains the layout, the timestamp-named links and the script's rules. In arm D the view
 is a separate step. Its inputs are the two run directories, by key, so it waits for both
-simulation steps. Its declared output is the manifest. The view folder is a sibling of
-the manifest and is not declared, because a command step cannot declare a folder output.
-In arm D, dagger names the run directory after the output key, so the script reads each
-link's timestamp from the `_SUCCESS` sentinel.
+simulation steps. Its declared output is the manifest. The view folder itself cannot be
+declared, because a command step cannot declare a folder as an output, so the definition
+computes its path as dagger computes every key's path (the resolved output root joined
+with the run name) and passes it as the one literal path in the command. In arm D,
+dagger names each run directory after its output key, so the script reads each link's
+timestamp from the `_SUCCESS` sentinel.
 
-### Step 5: the results tests
+#### Step 5: the results tests
 
 ```python
 p.add_command_step(
@@ -955,7 +967,7 @@ p.add_command_step(
     "--runslow --numprocesses 4 -p no:cacheprovider --junitxml={junit}",
     inputs={"manifest": "results_view.json", "guard": "guard/head.txt"},
     outputs={"junit": "results_tests/pytest.xml"},
-    env=ENV,
+    env=sys.prefix,
     resources={"memory": 16, "runtime": 3600, "cores": 4, "constraints": "archive"},
     name="results_tests",
 )
@@ -964,20 +976,21 @@ p.add_command_step(
 dagger has no pytest step type, so the tests run as a command step that writes a JUnit
 XML report as its declared output. The command selects the same tests as the status
 quo's `tests_artifact` step, which PR #424 renamed `tests_results` on the branch
-(`tests/`, `-k results`, `--runslow`), with four workers, and
-points them at the view through `MNCNH_RESULTS_BASE_DIR`. `-p no:cacheprovider` keeps
-pytest from writing its cache into the clone. The step takes the manifest and the
-guard's `head.txt` as inputs, so it runs only after the view is built and the guard has
-passed.
+(`tests/`, `-k results`, `--runslow`), with four workers, and points them at the view
+through `MNCNH_RESULTS_BASE_DIR`. `test_results_notebook` passes that variable to each
+results notebook as the papermill parameter `results_base_dir`; without it, the
+notebooks read the shared results folder as before. `-p no:cacheprovider` keeps pytest
+from writing its cache into the clone. The step takes the manifest and the guard's
+`head.txt` as inputs, so it runs only after the view is built and the guard has passed.
 
 The resources started as the status quo's (2 GB, 1 h, 4 cores) and were changed twice by
 run evidence, in all three arms at once (problems
 [2](#2-no-archive-constraint-for-the-snfs1-input) and
 [3](#3-2-gb-for-four-notebook-kernels) above):
 
-- The archive constraint, commit ac64284 (F). The definition adds `"constraints":
-  "archive"`, which is the key that cluster-tools' `NativeSpecification` uses and which
-  the bridge passes to Jobmon's compute resources unchanged. The YAML arms add
+- The archive constraint, commit ac64284 (F). Arm D adds `"constraints": "archive"`,
+  which is the key that cluster-tools' `NativeSpecification` uses and which the bridge
+  passes to Jobmon's compute resources unchanged. The YAML arms add
   `requires_archive_node: true`, which both the vivarium-cluster-tools 4.10 and the
   dagger parsers read. A `--local` run executes in its own allocation, so
   `run_d_local.sh` asks for `#SBATCH -C archive` itself.
@@ -988,10 +1001,12 @@ run evidence, in all three arms at once (problems
 The executed notebooks are written into the clone at
 `tests/model_notebooks/results/executed`, as the status quo writes them. They are not
 declared outputs of `results_tests`. The comparison reads them from each arm's clone.
+The pipeline design (decision 7) would instead run each notebook as a notebook step that
+writes to the output root, with a copy script that copies the executed notebooks back
+to the repository for review; this verification kept the status quo's harness so that
+the arms run the same test code.
 
 ### Deliberate orchestration differences from the YAML arms
-
-The module docstring records three differences, and they are deliberate:
 
 1. The simulation steps do not depend on the guard. A stock simulation step takes no
    inputs other than its spec, branches and artifact, so it cannot wait for another
@@ -1099,7 +1114,7 @@ tests, and with a comparison script that checks every output of one arm against 
 The status quo `workflow_config.yaml` runs three locations (Ethiopia, Nigeria and
 Pakistan). Each location runs 800 simulation tasks: 8 scenarios, 10 draws and 10 seeds,
 at 4 GB and 20 minutes each. The verification run uses a reduced branch file,
-`src/vivarium_gates_mncnh/model_specifications/branches/verification.yaml`, in all four
+`verification/mic-7876/model_specifications/branches/verification.yaml`, in all four
 arms. It has the same structure as `scenarios.yaml`:
 
 | Setting | `scenarios.yaml` | `verification.yaml` |
@@ -1187,7 +1202,7 @@ each notebook takes the newest child of `<base>/<location>/` and reads `results/
 `<out>/<location>/<timestamp>/`, which nearly fits. dagger writes each run to the step's
 output key, for example `simulation/ethiopia/`, with no timestamp level.
 
-`src/vivarium_gates_mncnh/tools/verification/results_view.py` builds a folder with the
+`verification/mic-7876/tools/results_view.py` builds a folder with the
 expected layout that holds only the runs of one arm:
 
 ```
@@ -1286,7 +1301,7 @@ That is what each arm reached.
 
 ### The comparison script
 
-`src/vivarium_gates_mncnh/tools/verification/compare_arms.py` compares two arms. It
+`verification/mic-7876/tools/compare_arms.py` compares two arms. It
 imports nothing from the MNCNH package and needs only pandas, pyarrow and PyYAML, so it
 runs in any arm's environment.
 
@@ -1386,7 +1401,7 @@ each of them, as the table above shows.
 
 ### How the comparison script was tested
 
-`tests/test_verification_compare.py` has one shared fixture that writes two small
+`verification/mic-7876/tests/test_compare_arms.py` has one shared fixture that writes two small
 synthetic arms, `s1` and `d`, with two locations, two task ids and the five notebooks.
 The arms differ in every way that the normalisation must absorb: every path, the link
 timestamps and rendered run times, the row and column order of the result frames, the
@@ -1404,12 +1419,28 @@ parameter. There are five tests:
 After commit f671e62, a mutation check showed that switching off any one of the
 normalisations makes the identical-arms test fail.
 
+From the repository root, `pytest verification/mic-7876/tests -p no:cacheprovider -n0`
+runs the five tests. `conftest.py` puts `verification/mic-7876/tools` on the import path,
+because the tools are scripts and not part of the package. All five pass at c915b6c.
+
 ## Reproducing the runs
 
 This section gives the steps that produced the evidence in
 `verification/mic-7876/evidence/`, in the order they were run, with the commands, the
-outputs and the times. All scripts are in `verification/mic-7876/cluster/`. They are
-identical to the copies that ran on the cluster, as they stood at the end of the work.
+outputs and the times. It describes the scripts in `verification/mic-7876/cluster/` as
+committed in c4eeee9, which are the copies that ran on the cluster. They check out
+1e26969 and use its paths. To reproduce Option 1, take the scripts from that commit,
+for example with `git show c4eeee9:verification/mic-7876/cluster/run_s1.sh`.
+
+The scripts at the head of the branch are not the ones to use for this. Commit ec18723
+pinned them to 19f5ae2, so that they name the separated layout. At 19f5ae2 the branch
+includes `main`'s PR #425, which rewrote `hemoglobin.ipynb` to compare the simulation
+with the live hemoglobin SD of ME 10488 and changed one line of `maternal.ipynb`. The
+arms would still read the frozen `emotive` artifacts, built before that change, and S0
+would still start from `main` 329c800 with the old notebooks. The simulation
+components did not change between 1e26969 and 19f5ae2, so the simulations would be
+the same, but a run of the current scripts is a new run of different notebooks and
+does not reproduce Option 1. Nobody has run them in this form.
 
 ### Before you start
 
@@ -2165,6 +2196,27 @@ that now varies each of them and the mutation check. Two earlier tool problems w
 before any real comparison: the `metadata/` location in check 3 and the
 `--expected-failure` option added in fcb3749 (H).
 
+### Requests for the dagger alpha
+
+Writing the definitions showed five places where dagger 663016de1 makes a definition
+longer than it needs to be. They are listed for the dagger alpha; none is filed as a
+ticket.
+
+1. A default environment for the pipeline. Every simulation and command step names
+   `env=sys.prefix`, because dagger requires an environment on each of them and has no
+   pipeline-wide default.
+2. The project in one place. `add_simulation_step` requires `"project"` in its
+   psimulate options, even when `Pipeline(resources=...)` already sets the project.
+3. A working folder for a step. The guard and `results_tests` start with
+   `cd <clone root> &&`, because a command step runs in a folder the definition does
+   not choose. This puts a literal path into the command.
+4. Parameters for a definition, or the output root on the command line. `dagger run`
+   can only select an entry function, so arm D has two entry functions that differ
+   only in their output root, and each root is written out in the file.
+5. Folder outputs. The results view is a folder, which a step cannot declare as an
+   output. The definition computes its path from `p.output_root` and `p.run_name` and
+   passes it to two steps as a literal path, and dagger does not track it.
+
 ### What this verification does not cover
 
 - The data-generation half. `artifact_workflow.yaml`, the PAF phases and `make_artifacts`
@@ -2204,11 +2256,21 @@ calls, and the three artifact phases become command steps. The hemoglobin per-dr
 stay frozen. The G0 estimate, which was a guess, was 1.5 to 2 weeks of work after Option
 1 and 100 to 250 core-hours for three arms.
 
-Option 4 needs one MNCNH code change. `make_artifacts`, through `data/loader.py` and
-`constants/paths.py`, must accept the folders that hold the PAF and preterm-prevalence
-results, because today it reads them from fixed paths in the source tree. The status-quo
-arm would run `run_paf_sim.py` unchanged, and the comparison would add the PAF parquet
-files and each phase's artifact, compared key by key.
+Under the pipeline design (decision 7), each data-generation step writes its products
+to the pipeline's output root and the next step reads them from there, not from the
+source tree. Option 4 needs MNCNH changes for that, which are now on the branch:
+
+- `make_artifacts --yes` (8c9d912) answers the overwrite prompts, so that a step can
+  run it without a terminal;
+- `make_artifacts --caps-dir`, `--pafs-dir`, `--preterm-dir` and `--stillbirth-rrs`
+  (817672a) name the generated inputs of a single-location build, which otherwise come
+  from fixed paths in the source tree;
+- the IV iron stillbirth script takes `-o` (a543977).
+
+The design's copy script, which would copy the tracked products from the output root
+back into the repository for review, is a follow-on and is not part of Option 4. The
+status-quo arm would run `run_paf_sim.py` unchanged, and the comparison would add the
+PAF parquet files and each phase's artifact, compared key by key.
 
 ## Appendix
 
@@ -2233,6 +2295,21 @@ a72657d also brings in `main`'s commits up to 329c800.
 | fcb3749 | H | 15:30 | Adds `--expected-failure` to the arm comparison |
 | 1e26969 | I | 21:53 | Gives the results tests 16 GB |
 | f671e62 | J | 23:25 | Normalises the run-to-run variation the first real comparison showed |
+
+The commits after the runs (2026-11-30, -08:00):
+
+| Commit | Time | What it does |
+| --- | --- | --- |
+| c4eeee9 | 08:55 | Adds this walkthrough, the run scripts and the evidence |
+| 81a86e4 | 11:41 | Merges `origin/main` e3145fe (PRs #425 and #429) |
+| 2bd31cc | 11:46 | Merges PR #424's head 7506045, into which its author had merged `main` |
+| 8c9d912 | 11:59 | Adds `make_artifacts --yes`, which answers the overwrite prompts so that a pipeline step can run it |
+| 0b1ba31 | 12:00 | Lets `make_artifacts` read generated data from given paths, through environment variables (replaced by 817672a) |
+| a543977 | 12:01 | Lets the IV iron stillbirth script write to a given file (`-o`) |
+| 19f5ae2 | 12:57 | Separates the model's pipeline from the verification files (see [Conventions](#conventions-used-in-this-document)) |
+| ec18723 | 12:58 | Pins the run scripts to 19f5ae2 |
+| 817672a | 13:00 | Replaces the environment variables of 0b1ba31 with the `make_artifacts` options `--caps-dir`, `--pafs-dir`, `--preterm-dir` and `--stillbirth-rrs` |
+| c915b6c | 13:04 | Writes the simulation steps inside `pipeline()`, removing the shared helper |
 
 ### Slurm jobs and Jobmon workflows
 
@@ -2275,21 +2352,29 @@ the D re-run are not recorded.
 The scripts in `cluster/` hold the absolute scratch paths, the branch name and the pinned
 commits of the work, so they reproduce the runs under another root only after those are
 changed (see [Before you start](#before-you-start)).
-They are the scripts as they stood at the end of the work. In particular,
-`run_d_local.sh`, `run_s1.sh` and `run_d_bridge.sh` are pinned to 1e26969, while the
+At the head of the branch they are pinned to 19f5ae2 and name the separated layout
+(ec18723). The copies that ran, pinned to 1e26969, are those in c4eeee9; [Reproducing
+the runs](#reproducing-the-runs) explains why only those reproduce Option 1. The
 d-local arm of the final comparison came from Slurm 16510118 at 5e1fffb.
 
 | Path | Contents |
 | --- | --- |
 | `WALKTHROUGH.md` | This document |
+| `model_specifications/branches/verification.yaml` | The reduced branch file that every arm runs |
+| `model_specifications/workflow_s0.yaml` | Arm S0's workflow for vivarium-cluster-tools 4.10's YAML runner |
+| `model_specifications/workflow_s1.yaml` | Arm S1's workflow for vivarium-dagger 663016de1's YAML runner |
+| `pipelines/simulation_verification.py` | Arm D's dagger definition, with the entry functions `pipeline_d` and `pipeline_d_local` |
+| `tools/results_view.py` | Builds the folder of run links that the results notebooks read |
+| `tools/compare_arms.py` | Compares two arms (checks 1 to 6) |
+| `tests/conftest.py` and `tests/test_compare_arms.py` | The five tests of `compare_arms.py` |
 | `cluster/build_branch.sh` | Slurm script: clone the branch, `uv sync --locked`, smoke checks (16510001) |
 | `cluster/build_s0.sh` | Slurm script: build `main`'s two conda environments with Jobmon held at 10.12.x, smoke checks (16510002) |
-| `cluster/prepare_s0.sh` | Turns a clean checkout of `main` 329c800 into the S0 tree with checked patches and edits |
+| `cluster/prepare_s0.sh` | Turns a clean checkout of `main` 329c800 into the S0 tree with checked patches and edits; at the head of the branch it takes the clone and the commit whose verification files it applies |
 | `cluster/run_s0.sh` | Slurm script: arm S0 through vivarium-cluster-tools 4.10's YAML runner |
 | `cluster/run_s1.sh` | Slurm script: arm S1 through vivarium-dagger 663016de1's YAML runner |
 | `cluster/run_d_local.sh` | Slurm script: arm D with `--local` (the d-local arm), on an archive node with 16 GB |
 | `cluster/run_d_bridge.sh` | Slurm script: arm D through the Jobmon bridge |
-| `cluster/run_compare.sh` | Slurm script: the three comparisons at f671e62 |
+| `cluster/run_compare.sh` | Slurm script: the three comparisons (f671e62 in c4eeee9, 19f5ae2 at the head of the branch) |
 | `cluster/check_artifact_keys.py` | Read-only survey of which artifact folders hold the key the model loads |
 | `cluster/diagnose_neonatal_cell58.py` | Read-only diagnostic: prints the per-group comparison that cell 58 asserts |
 | `cluster/local_notebook_check.py` | Runs `compare_arms`' notebook and specification checks on local copies of the arms |
