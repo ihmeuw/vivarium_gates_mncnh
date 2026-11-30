@@ -30,6 +30,10 @@ continues the dagger work, and it gives enough detail to reproduce every run.
   `/mnt/share/scratch/users/pnast/mic-7876`. In shell code the same root is `$R`. Paths
   that start with `cluster/` or `evidence/` are under `verification/mic-7876/`. Other
   relative paths are relative to the repository root.
+- This document names the Option 1 scripts `run_s0.sh`, `run_s1.sh`, `run_d_bridge.sh`,
+  `run_d_local.sh`, `run_compare.sh`, `local_notebook_check.py` and `list_specs.py` in
+  `cluster/`. They are not at the head of the branch. Read them at commit c4eeee9, for
+  example with `git show c4eeee9:verification/mic-7876/cluster/run_s1.sh`.
 - "The record" is the working log of the ticket: the scoping proposal, the decisions at
   each gate and the run notes. It is kept outside the repository, so the facts that this
   document takes from it are restated here.
@@ -756,9 +760,9 @@ after the split differs only in moved paths and in the two scripts becoming decl
 inputs; every psimulate command, option and resource is identical. At first the two
 files shared a helper, `add_simulation_steps()`; commit d7511d5 removed it, so that
 each file writes its simulation steps out, and `dagger show` of arm D, d-local and the
-model's pipeline is identical before and after that commit. The run scripts at the
-head of the branch use the split form, but the copies that reproduce Option 1 are
-those in c4eeee9 (see [Reproducing the runs](#reproducing-the-runs)).
+model's pipeline is identical before and after that commit. The run scripts that
+reproduce Option 1 are those in c4eeee9
+(see [Reproducing the runs](#reproducing-the-runs)).
 
 ### The model's pipeline: `pipelines/simulation.py`
 
@@ -1432,15 +1436,13 @@ committed in c4eeee9, which are the copies that ran on the cluster. They check o
 1e26969 and use its paths. To reproduce Option 1, take the scripts from that commit,
 for example with `git show c4eeee9:verification/mic-7876/cluster/run_s1.sh`.
 
-The scripts at the head of the branch are not the ones to use for this. Commit ec18723
-pinned them to 19f5ae2, so that they name the separated layout. At 19f5ae2 the branch
-includes `main`'s PR #425, which rewrote `hemoglobin.ipynb` to compare the simulation
-with the live hemoglobin SD of ME 10488 and changed one line of `maternal.ipynb`. The
-arms would still read the frozen `emotive` artifacts, built before that change, and S0
-would still start from `main` 329c800 with the old notebooks. The simulation
-components did not change between 1e26969 and 19f5ae2, so the simulations would be
-the same, but a run of the current scripts is a new run of different notebooks and
-does not reproduce Option 1. Nobody has run them in this form.
+The scripts at the head of the branch are not the ones to use for this. The head holds
+the scripts of Option 4, the one-location slice: `run_arm.sh` runs any arm at a commit
+given on the command line, and `compare.sh` compares the arms. They replaced the Option 1
+run scripts, which commit ec18723 had pinned to 19f5ae2 and which nobody ran in that
+form. The head of the branch also includes `main`'s PR #425, which rewrote
+`hemoglobin.ipynb` and changed one line of `maternal.ipynb`, so a run from the head is
+a new run of different notebooks and does not reproduce Option 1.
 
 ### Before you start
 
