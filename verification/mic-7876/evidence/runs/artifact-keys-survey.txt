@@ -1,0 +1,12 @@
+model_spec.yaml artifact_path: /mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/artifacts/emotive/ethiopia.hdf
+emotive | ethiopia: 2026-10-22 has_key=True n_keys=141 | pakistan: 2026-10-22 has_key=True n_keys=141
+Terminated
+exit=143
+total 402972
+-rw-rw-r-- 137553420 2026-10-22 10:32 ethiopia.hdf
+-rw-rw-r-- 137536514 2026-10-22 10:32 nigeria.hdf
+-rw-rw-r-- 137523749 2026-10-22 10:32 pakistan.hdf
+total 219708
+-rw-r--r-- 74994716 2026-05-13 16:15 ethiopia.hdf
+-rw-r--r-- 74977374 2026-05-13 16:15 nigeria.hdf
+-rw-r--r-- 74974066 2026-05-13 16:15 pakistan.hdf

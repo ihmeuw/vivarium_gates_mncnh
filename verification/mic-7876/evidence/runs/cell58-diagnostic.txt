@@ -1,0 +1,26 @@
+2026-11-29 15:01:52.638 | INFO     | vivarium_gbd_access._remote.dispatch:dispatch:147 - Shared functions call: get_ids('location')
+2026-11-29 15:01:57.764 | DEBUG    | vivarium_gbd_access._remote.dispatch:dispatch:186 - GBD worker ran pandas 1.5.3; this environment has 2.3.3.
+2026-11-29 15:01:58.155 | INFO     | vivarium_gbd_access._remote.dispatch:dispatch:147 - Shared functions call: get_ids('cause')
+2026-11-29 15:02:01.585 | DEBUG    | vivarium_gbd_access._remote.dispatch:dispatch:186 - GBD worker ran pandas 1.5.3; this environment has 2.3.3.
+2026-11-29 15:02:01.611 | INFO     | vivarium_gbd_access._remote.dispatch:dispatch:147 - Shared functions call: get_population(location_id=[179, 165, 214], release_id=16, year_id=2023, age_group_id=164, sex_id=[1, 2])
+2026-11-29 15:02:05.714 | DEBUG    | vivarium_gbd_access._remote.dispatch:dispatch:186 - GBD worker ran pandas 1.5.3; this environment has 2.3.3.
+2026-11-29 15:02:05.729 | INFO     | vivarium_gbd_access._remote.dispatch:dispatch:147 - Shared functions call: get_machinery_estimates(entity='cause', entity_id=array([294, 381, 382, 383]), estimates='draws', location_id=[179, 165, 214], release_id=16, year_id=2023, metric_id=1, measure_id=1, age_group_id=[2, 3], sex_id=[1, 2])
+2026-11-29 15:02:21.629 | DEBUG    | vivarium_gbd_access._remote.dispatch:dispatch:186 - GBD worker ran pandas 1.5.3; this environment has 2.3.3.
+2026-11-29 15:02:22.975 | INFO     | vivarium_gbd_access._remote.dispatch:dispatch:147 - Shared functions call: get_ids('location')
+2026-11-29 15:02:27.128 | DEBUG    | vivarium_gbd_access._remote.dispatch:dispatch:186 - GBD worker ran pandas 1.5.3; this environment has 2.3.3.
+2026-11-29 15:02:27.222 | INFO     | vivarium_gbd_access._remote.dispatch:dispatch:147 - Shared functions call: get_ids('cause')
+2026-11-29 15:02:30.612 | DEBUG    | vivarium_gbd_access._remote.dispatch:dispatch:186 - GBD worker ran pandas 1.5.3; this environment has 2.3.3.
+A value is trying to be set on a copy of a slice from a DataFrame.
+Try using .loc[row_indexer,col_indexer] = value instead
+See the caveats in the documentation: https://pandas.pydata.org/pandas-docs/stable/user_guide/indexing.html#returning-a-view-versus-a-copy
+cell 55: groups where MMS is not lower: 1 of 8
+                                    mms_scaleup  baseline  relative_difference  mms_lower
+location child_sex child_age_group                                                       
+pakistan Male      early_neonatal      0.004227  0.004223             0.000852      False
+         Female    early_neonatal      0.003245  0.003269            -0.007519       True
+ethiopia Male      late_neonatal       0.002977  0.003007            -0.009964       True
+pakistan Male      late_neonatal       0.001878  0.001908            -0.015796       True
+ethiopia Female    late_neonatal       0.002565  0.002607            -0.016337       True
+pakistan Female    late_neonatal       0.002149  0.002203            -0.024556       True
+ethiopia Male      early_neonatal      0.006216  0.006395            -0.028037       True
+         Female    early_neonatal      0.005652  0.005823            -0.029322       True

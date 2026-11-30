@@ -1,0 +1,58 @@
+249f886 MIC-7876: Add the dagger verification pipeline
+Step 'check_clean_working_tree' (command step, env /mnt/share/scratch/users/pnast/mic-7876/clones/branch/.venv)
+  output head: 'guard/head.txt' at /mnt/share/scratch/users/pnast/mic-7876/preview/verification/guard/head.txt
+  runs   mkdir -p /mnt/share/scratch/users/pnast/mic-7876/preview/verification/guard || exit $?
+         cd /mnt/share/scratch/users/pnast/mic-7876/clones/branch && python src/vivarium_gates_mncnh/tools/check_working_tree.py && git rev-parse HEAD > /mnt/share/scratch/users/pnast/mic-7876/preview/verification/guard/head.txt
+
+Step 'simulation[ethiopia]' (simulation step, env /mnt/share/scratch/users/pnast/mic-7876/clones/branch/.venv)
+  input  spec: /mnt/share/scratch/users/pnast/mic-7876/clones/branch/src/vivarium_gates_mncnh/model_specifications/model_spec.yaml
+  input  branches: /mnt/share/scratch/users/pnast/mic-7876/clones/branch/src/vivarium_gates_mncnh/model_specifications/branches/verification.yaml
+  input  artifact: 'artifacts/ethiopia.hdf' at /mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/artifacts/test_workflow/ethiopia.hdf
+  output run directory 'simulation/ethiopia' at /mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation/ethiopia
+  runs   mkdir -p /mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation && rm -rf /mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation/ethiopia.psimulate && mkdir /mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation/ethiopia.psimulate && psimulate run -M /mnt/share/scratch/users/pnast/mic-7876/clones/branch/src/vivarium_gates_mncnh/model_specifications/model_spec.yaml -B /mnt/share/scratch/users/pnast/mic-7876/clones/branch/src/vivarium_gates_mncnh/model_specifications/branches/verification.yaml -i /mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/artifacts/test_workflow/ethiopia.hdf -o /mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation/ethiopia.psimulate --backup-freq 30 --max-attempts 2 --max-runtime 00:20:00 --no-slack --peak-memory 4 --project proj_simscience --queue all.q && python -I "${DAGGER_COLLECT_SIMULATION:?is set by dagger when it runs the step}" /mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation/ethiopia.psimulate /mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation/ethiopia  # check e4c1985fc999
+
+Step 'simulation[pakistan]' (simulation step, env /mnt/share/scratch/users/pnast/mic-7876/clones/branch/.venv)
+  input  spec: /mnt/share/scratch/users/pnast/mic-7876/clones/branch/src/vivarium_gates_mncnh/model_specifications/model_spec.yaml
+  input  branches: /mnt/share/scratch/users/pnast/mic-7876/clones/branch/src/vivarium_gates_mncnh/model_specifications/branches/verification.yaml
+  input  artifact: 'artifacts/pakistan.hdf' at /mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/artifacts/test_workflow/pakistan.hdf
+  output run directory 'simulation/pakistan' at /mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation/pakistan
+  runs   mkdir -p /mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation && rm -rf /mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation/pakistan.psimulate && mkdir /mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation/pakistan.psimulate && psimulate run -M /mnt/share/scratch/users/pnast/mic-7876/clones/branch/src/vivarium_gates_mncnh/model_specifications/model_spec.yaml -B /mnt/share/scratch/users/pnast/mic-7876/clones/branch/src/vivarium_gates_mncnh/model_specifications/branches/verification.yaml -i /mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/artifacts/test_workflow/pakistan.hdf -o /mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation/pakistan.psimulate --backup-freq 30 --max-attempts 2 --max-runtime 00:20:00 --no-slack --peak-memory 4 --project proj_simscience --queue all.q && python -I "${DAGGER_COLLECT_SIMULATION:?is set by dagger when it runs the step}" /mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation/pakistan.psimulate /mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation/pakistan  # check e4c1985fc999
+
+Step 'results_view' (command step, env /mnt/share/scratch/users/pnast/mic-7876/clones/branch/.venv)
+  input  eth: run directory 'simulation/ethiopia' at /mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation/ethiopia
+  input  pak: run directory 'simulation/pakistan' at /mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation/pakistan
+  output manifest: 'results_view.json' at /mnt/share/scratch/users/pnast/mic-7876/preview/verification/results_view.json
+  runs   mkdir -p /mnt/share/scratch/users/pnast/mic-7876/preview/verification || exit $?
+         python /mnt/share/scratch/users/pnast/mic-7876/clones/branch/src/vivarium_gates_mncnh/tools/verification/results_view.py --view /mnt/share/scratch/users/pnast/mic-7876/preview/verification/results_view --manifest /mnt/share/scratch/users/pnast/mic-7876/preview/verification/results_view.json --run ethiopia=/mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation/ethiopia --run pakistan=/mnt/share/scratch/users/pnast/mic-7876/preview/verification/simulation/pakistan
+
+Step 'results_tests' (command step, env /mnt/share/scratch/users/pnast/mic-7876/clones/branch/.venv)
+  input  manifest: 'results_view.json' at /mnt/share/scratch/users/pnast/mic-7876/preview/verification/results_view.json
+  input  guard: 'guard/head.txt' at /mnt/share/scratch/users/pnast/mic-7876/preview/verification/guard/head.txt
+  output junit: 'results_tests/pytest.xml' at /mnt/share/scratch/users/pnast/mic-7876/preview/verification/results_tests/pytest.xml
+  runs   mkdir -p /mnt/share/scratch/users/pnast/mic-7876/preview/verification/results_tests || exit $?
+         cd /mnt/share/scratch/users/pnast/mic-7876/clones/branch && MNCNH_RESULTS_BASE_DIR=/mnt/share/scratch/users/pnast/mic-7876/preview/verification/results_view pytest tests/ -k results --runslow --numprocesses 4 -p no:cacheprovider --junitxml=/mnt/share/scratch/users/pnast/mic-7876/preview/verification/results_tests/pytest.xml
+show-exit=0
+run  check_clean_working_tree: command of 'check_clean_working_tree' has no recorded state; code of 'check_clean_working_tree' has no recorded state; step 'check_clean_working_tree' has no recorded state; file 'guard/head.txt' is missing
+run  simulation[ethiopia]: code of 'simulation[ethiopia]' has no recorded state; file 'artifacts/ethiopia.hdf' has no recorded state; /mnt/share/scratch/users/pnast/mic-7876/clones/branch/src/vivarium_gates_mncnh/model_specifications/model_spec.yaml has no recorded state; command of 'simulation[ethiopia]' has no recorded state; /mnt/share/scratch/users/pnast/mic-7876/clones/branch/src/vivarium_gates_mncnh/model_specifications/branches/verification.yaml has no recorded state; step 'simulation[ethiopia]' has no recorded state; run directory 'simulation/ethiopia' is missing
+run  simulation[pakistan]: command of 'simulation[pakistan]' has no recorded state; file 'artifacts/pakistan.hdf' has no recorded state; /mnt/share/scratch/users/pnast/mic-7876/clones/branch/src/vivarium_gates_mncnh/model_specifications/model_spec.yaml has no recorded state; code of 'simulation[pakistan]' has no recorded state; /mnt/share/scratch/users/pnast/mic-7876/clones/branch/src/vivarium_gates_mncnh/model_specifications/branches/verification.yaml has no recorded state; step 'simulation[pakistan]' has no recorded state; run directory 'simulation/pakistan' is missing
+run  results_view: step 'simulation[ethiopia]' would run first
+run  results_tests: step 'simulation[ethiopia]' would run first
+5 of 5 steps would run.
+preview-exit=0
+graph-exit=0
+flowchart LR
+  s0["check_clean_working_tree<br/>command step"]
+  s1["simulation[ethiopia]<br/>simulation step"]
+  s2["simulation[pakistan]<br/>simulation step"]
+  s3["results_view<br/>command step"]
+  s4["results_tests<br/>command step"]
+  i0[/"artifacts/ethiopia.hdf"/]
+  i1[/"artifacts/pakistan.hdf"/]
+  o0[/"results_tests/pytest.xml"/]
+  i0 --> s1
+  i1 --> s2
+  s1 -->|"simulation/ethiopia"| s3
+  s2 -->|"simulation/pakistan"| s3
+  s3 -->|"results_view.json"| s4
+  s0 -->|"guard/head.txt"| s4
+  s4 --> o0
