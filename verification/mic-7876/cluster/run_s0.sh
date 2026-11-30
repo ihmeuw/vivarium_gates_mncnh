@@ -18,6 +18,8 @@ R=/mnt/share/scratch/users/pnast/mic-7876
 ARM=s0
 A=$R/arms/$ARM
 C=$R/clones/s0
+# The branch commit whose verification files S0 takes (the other arms run the same one).
+COMMIT=SET_IN_FOLLOW_UP
 export PATH=$R/envs/s0_simulation/bin:$HOME/miniconda3/bin:/opt/slurm/bin:$PATH
 echo "== host $(hostname)  start $(date -Is)"
 
@@ -28,7 +30,7 @@ if [ "$(git rev-parse --short=9 HEAD)" != "329c8002f" ] || [ -n "$(git status --
 fi
 # Apply the verification changes as patches and checked edits (see prepare_s0.sh:
 # cherry-picking the notebooks failed on the cluster in Slurm job 16527672).
-bash "$R/scripts/prepare_s0.sh" "$C"
+bash "$R/scripts/prepare_s0.sh" "$C" "$COMMIT"
 
 # main's notebook harness finds the artifact kernel only at .venv/*_artifact.
 mkdir -p .venv
@@ -49,4 +51,4 @@ EOF
 cat "$A/arm.json"
 
 echo "== dagger run (vct $(python -c 'import importlib.metadata as m; print(m.version("vivarium-cluster-tools"))'))  $(date -Is)"
-exec dagger run -c src/vivarium_gates_mncnh/model_specifications/verification/workflow_s0.yaml
+exec dagger run -c verification/mic-7876/model_specifications/workflow_s0.yaml

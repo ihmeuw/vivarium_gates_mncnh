@@ -52,6 +52,7 @@ MATERNAL_SEPSIS_HEMOGLOBIN_SHIFT_CSV = (
 )
 HEMOGLOBIN_PAF_OUTPUTS_DIR = REPO_DATA_DIR / "hgb_pafs_maternal_disorders" / "outputs"
 MODEL_SPEC_PATH = BASE_DIR / "model_specifications" / "model_spec.yaml"
+BRANCHES_DIR = BASE_DIR / "model_specifications" / "branches"
 FERRITIN_TESTING_COVERAGE_DATA_DIR = REPO_DATA_DIR / "ferritin_testing_coverage"
 FACILITY_CHOICE_OPTIMIZATION_RESULTS_CSV = (
     REPO_DATA_DIR / "facility_choice" / "facility_choice_optimization_results.csv"
@@ -67,3 +68,8 @@ HEMORRHAGE_HEMOGLOBIN_SHIFT_PRED_DATA_CSV = HEMORRHAGE_HEMOGLOBIN_SHIFT_DIR / "p
 # This should match the directory after /mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/results/
 MODEL_RESULTS_DIR = "emotive_with_live_hemoglobin_sd"
 MODEL_NOTEBOOKS_DIR = BASE_DIR.parent.parent / "tests" / "model_notebooks"
+
+# Where dagger pipeline runs keep their outputs and state, one folder per run name.
+PIPELINE_ROOT = Path(
+    f"/mnt/team/simulation_science/pub/models/{metadata.PROJECT_NAME}/pipelines/"
+)

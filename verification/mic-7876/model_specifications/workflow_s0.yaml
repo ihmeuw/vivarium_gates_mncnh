@@ -1,22 +1,25 @@
 # ==========================================================================
-# MIC-7876 verification, arm S1: workflow_config.yaml at reduced scale, run by
-# vivarium-dagger's YAML runner from this branch's locked .venv.
+# MIC-7876 verification, arm S0: workflow_config.yaml at reduced scale, run by
+# vivarium-cluster-tools 4.10's YAML runner from main's conda environments.
 #
-# Run `dagger run` from the root of the S1 clone: the paths in the steps,
+# The simulation steps use the simulation environment. The guard and the results
+# tests use the artifact environment, because main runs the notebook tests there.
+#
+# Run `dagger run` from the root of the S0 clone: the paths in the steps,
 # including those inside the results_tests command, are relative to it.
 # The results view gives the results notebooks a folder that holds only the two
 # location runs of this workflow, so the tests read these simulations and not
 # results/emotive.
 # ==========================================================================
 workflow:
-  name: "mic7876_s1"
+  name: "mic7876_s0"
   project: "proj_simscience"
   queue: "all.q"
-  output_directory: /mnt/share/scratch/users/pnast/mic-7876/arms/s1/out
+  output_directory: /mnt/share/scratch/users/pnast/mic-7876/arms/s0/out
   steps:
     - name: "check_clean_working_tree"
       type: python
-      environment: /mnt/share/scratch/users/pnast/mic-7876/clones/s1/.venv
+      environment: /mnt/share/scratch/users/pnast/mic-7876/envs/s0_artifact
       resources:
         memory_gb: 1
         runtime: "00:01:00"
@@ -25,30 +28,30 @@ workflow:
 
     - name: run_simulation_ethiopia
       type: simulation
-      environment: /mnt/share/scratch/users/pnast/mic-7876/clones/s1/.venv
+      environment: /mnt/share/scratch/users/pnast/mic-7876/envs/s0_simulation
       resources:  # task runner resources
         memory_gb: 4
         runtime: "00:20:00"
       args:
         model_specification: src/vivarium_gates_mncnh/model_specifications/model_spec.yaml
-        branch_configuration: src/vivarium_gates_mncnh/model_specifications/branches/verification.yaml
+        branch_configuration: verification/mic-7876/model_specifications/branches/verification.yaml
         artifact_path: /mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/artifacts/emotive/ethiopia.hdf
 
     - name: run_simulation_pakistan
       type: simulation
-      environment: /mnt/share/scratch/users/pnast/mic-7876/clones/s1/.venv
+      environment: /mnt/share/scratch/users/pnast/mic-7876/envs/s0_simulation
       resources:  # task runner resources
         memory_gb: 4
         runtime: "00:20:00"
       args:
         model_specification: src/vivarium_gates_mncnh/model_specifications/model_spec.yaml
-        branch_configuration: src/vivarium_gates_mncnh/model_specifications/branches/verification.yaml
+        branch_configuration: verification/mic-7876/model_specifications/branches/verification.yaml
         artifact_path: /mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/artifacts/emotive/pakistan.hdf
 
     # A bash step, because the pytest step type cannot set an environment variable or
     # run the results view first.
     - name: "results_tests"
-      environment: /mnt/share/scratch/users/pnast/mic-7876/clones/s1/.venv
+      environment: /mnt/share/scratch/users/pnast/mic-7876/envs/s0_artifact
       resources:
         # 16 GB: the status quo's 2 GB was killed for memory with four notebook kernels
         # (Slurm 16528245, 16528881); the --local run peaked at 11.2 GB (Slurm 16510118).
@@ -58,11 +61,11 @@ workflow:
         # The hemoglobin notebook reads a file under /snfs1, which only archive nodes mount.
         requires_archive_node: true
       command: >-
-        python src/vivarium_gates_mncnh/tools/verification/results_view.py
-        --view /mnt/share/scratch/users/pnast/mic-7876/arms/s1/view
-        --manifest /mnt/share/scratch/users/pnast/mic-7876/arms/s1/view.json
-        --run ethiopia=/mnt/share/scratch/users/pnast/mic-7876/arms/s1/out/ethiopia
-        --run pakistan=/mnt/share/scratch/users/pnast/mic-7876/arms/s1/out/pakistan
-        && MNCNH_RESULTS_BASE_DIR=/mnt/share/scratch/users/pnast/mic-7876/arms/s1/view
+        python verification/mic-7876/tools/results_view.py
+        --view /mnt/share/scratch/users/pnast/mic-7876/arms/s0/view
+        --manifest /mnt/share/scratch/users/pnast/mic-7876/arms/s0/view.json
+        --run ethiopia=/mnt/share/scratch/users/pnast/mic-7876/arms/s0/out/ethiopia
+        --run pakistan=/mnt/share/scratch/users/pnast/mic-7876/arms/s0/out/pakistan
+        && MNCNH_RESULTS_BASE_DIR=/mnt/share/scratch/users/pnast/mic-7876/arms/s0/view
         pytest tests/ -k results --runslow --numprocesses 4 -p no:cacheprovider
-        --junitxml=/mnt/share/scratch/users/pnast/mic-7876/arms/s1/pytest.xml
+        --junitxml=/mnt/share/scratch/users/pnast/mic-7876/arms/s0/pytest.xml

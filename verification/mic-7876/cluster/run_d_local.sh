@@ -34,7 +34,6 @@ uv pip freeze --python .venv/bin/python > "$R/logs/$ARM-freeze.txt"
 mkdir -p "$A"
 git rev-parse HEAD > "$A/head.txt"
 STARTED_AT=$(date -Iseconds)
-export MNCNH_PIPELINE_ROOT=$A/root
 cat > "$A/arm.json" <<EOF
 {
   "name": "$ARM",
@@ -47,4 +46,4 @@ EOF
 cat "$A/arm.json"
 
 echo "== dagger run --local  $(date -Is)"
-exec .venv/bin/dagger run -c vivarium_gates_mncnh.pipelines.verification --local
+exec .venv/bin/dagger run -c verification/mic-7876/pipelines/simulation_verification.py:pipeline_d_local --local

@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 import yaml
 
-from vivarium_gates_mncnh.tools.verification import compare_arms
+import compare_arms
 
 LOCATIONS = ("ethiopia", "pakistan")
 TASK_IDS = ("0a1b2c3d4e5f6a7b", "8c9d0e1f2a3b4c5d")

@@ -44,4 +44,4 @@ EOF
 cat "$A/arm.json"
 
 echo "== dagger run  $(date -Is)"
-exec dagger run -c src/vivarium_gates_mncnh/model_specifications/verification/workflow_s1.yaml
+exec dagger run -c verification/mic-7876/model_specifications/workflow_s1.yaml

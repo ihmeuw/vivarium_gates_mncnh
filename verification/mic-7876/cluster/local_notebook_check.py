@@ -11,7 +11,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from vivarium_gates_mncnh.tools.verification import compare_arms as ca
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import compare_arms as ca  # noqa: E402
 
 COPY = Path(sys.argv[1])
 R = "/mnt/share/scratch/users/pnast/mic-7876"

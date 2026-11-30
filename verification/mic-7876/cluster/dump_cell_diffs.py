@@ -14,7 +14,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.argv, args = sys.argv[:2], sys.argv[2:]
 import local_notebook_check as lc  # noqa: E402  (runs its own report on import; ignored)
 
-from vivarium_gates_mncnh.tools.verification import compare_arms as ca  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import compare_arms as ca  # noqa: E402
 
 a_name, b_name, out_dir = args
 out = Path(out_dir)

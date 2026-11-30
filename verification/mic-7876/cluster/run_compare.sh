@@ -23,7 +23,7 @@ EXPECTED=(--expected-failure "test_results_notebook[neonatal]")
 compare() {
     local a=$1 b=$2 mode=$3
     local report=$OUT/$a-vs-$b.md
-    .venv/bin/python src/vivarium_gates_mncnh/tools/verification/compare_arms.py \
+    .venv/bin/python verification/mic-7876/tools/compare_arms.py \
         "$R/arms/$a/arm.json" "$R/arms/$b/arm.json" $mode "${EXPECTED[@]}" \
         --report "$report" > /dev/null
     echo "$a vs $b ($mode): exit $?  report $report"

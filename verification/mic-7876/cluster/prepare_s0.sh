@@ -2,18 +2,19 @@
 # MIC-7876: turn a clean checkout of MNCNH main 329c8002f into the S0 tree.
 #
 # S0 is main plus only the verification changes: commit A (the results notebooks'
-# base-directory parameter and its harness wiring) and the verification-only files of
-# commits B, E, F and G. Cherry-picking failed on the cluster: merging the notebooks
+# base-directory parameter and its harness wiring) and the verification files under
+# verification/mic-7876/{model_specifications,tools} at the given branch commit.
+# Cherry-picking failed on the cluster: merging the notebooks
 # (merge=jupyternotebook in .gitattributes) aborted with "add_cacheinfo failed to
 # refresh" (Slurm job 16527672). So this applies the same changes as patches and checked
 # text edits, and fails loudly at the first step that does not apply.
 #
-# Usage: prepare_s0.sh CLONE
+# Usage: prepare_s0.sh CLONE COMMIT
 set -euo pipefail
 C=$1
+G=$2
 BRANCH=pnast/mic-7876/dagger-pipeline
 A=8f5334a
-G=1e26969
 cd "$C"
 if [ "$(git rev-parse --short=9 HEAD)" != "329c8002f" ] || [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     echo "refusing: $C is not a clean checkout of 329c8002f" >&2; exit 1
@@ -64,12 +65,10 @@ new = (
 p.write_text(head + sep + rest.replace(old, new, 1))
 PY
 
-# Commits B, E, F and G: the verification-only files, at their state in G.
+# The verification YAMLs, branch file and tools, at their state in the given commit.
 git diff "$A" "$G" -- \
-    src/vivarium_gates_mncnh/model_specifications/branches/verification.yaml \
-    src/vivarium_gates_mncnh/model_specifications/verification \
-    src/vivarium_gates_mncnh/tools/verification/__init__.py \
-    src/vivarium_gates_mncnh/tools/verification/results_view.py \
+    verification/mic-7876/model_specifications \
+    verification/mic-7876/tools \
     > /tmp/mic7876-bg.$$.patch
 git apply --check /tmp/mic7876-bg.$$.patch
 git apply /tmp/mic7876-bg.$$.patch
@@ -87,7 +86,7 @@ for name in ["facility_choice", "hemoglobin", "maternal", "neonatal",
 print("parameters cell in all 5 notebooks")
 PY
 
-git add -A tests/model_notebooks src/vivarium_gates_mncnh/model_specifications src/vivarium_gates_mncnh/tools/verification
+git add -A tests/model_notebooks verification/mic-7876
 git -c user.name=mic7876 -c user.email=mic7876@invalid commit -q -m \
     "MIC-7876 S0: main 329c8002f plus the verification changes of $A and $G"
 git status --porcelain --untracked-files=no | grep . && { echo "tree not clean" >&2; exit 1; }
