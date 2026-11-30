@@ -754,7 +754,7 @@ root and artifact folder from environment variables. Commit 19f5ae2 split it int
 two files above and removed the environment variables. `dagger show` of arm D before and
 after the split differs only in moved paths and in the two scripts becoming declared
 inputs; every psimulate command, option and resource is identical. At first the two
-files shared a helper, `add_simulation_steps()`; commit c915b6c removed it, so that
+files shared a helper, `add_simulation_steps()`; commit d7511d5 removed it, so that
 each file writes its simulation steps out, and `dagger show` of arm D, d-local and the
 model's pipeline is identical before and after that commit. The run scripts at the
 head of the branch use the split form, but the copies that reproduce Option 1 are
@@ -1421,7 +1421,7 @@ normalisations makes the identical-arms test fail.
 
 From the repository root, `pytest verification/mic-7876/tests -p no:cacheprovider -n0`
 runs the five tests. `conftest.py` puts `verification/mic-7876/tools` on the import path,
-because the tools are scripts and not part of the package. All five pass at c915b6c.
+because the tools are scripts and not part of the package. All five pass at d7511d5.
 
 ## Reproducing the runs
 
@@ -2309,7 +2309,7 @@ The commits after the runs (2026-11-30, -08:00):
 | 19f5ae2 | 12:57 | Separates the model's pipeline from the verification files (see [Conventions](#conventions-used-in-this-document)) |
 | ec18723 | 12:58 | Pins the run scripts to 19f5ae2 |
 | 817672a | 13:00 | Replaces the environment variables of 0b1ba31 with the `make_artifacts` options `--caps-dir`, `--pafs-dir`, `--preterm-dir` and `--stillbirth-rrs` |
-| c915b6c | 13:04 | Writes the simulation steps inside `pipeline()`, removing the shared helper |
+| d7511d5 | 13:04 | Writes the simulation steps inside `pipeline()`, removing the shared helper |
 
 ### Slurm jobs and Jobmon workflows
 
