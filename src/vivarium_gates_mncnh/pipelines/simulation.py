@@ -10,8 +10,6 @@ so the artifacts are read from ``ARTIFACT_ROOT/<run name>/<location>.hdf`` and t
 outputs go to ``PIPELINE_ROOT/<run name>/simulation/<location>``.
 """
 
-import sys
-
 from vivarium.dagger.frontend import Pipeline
 
 from vivarium_gates_mncnh.constants import metadata, paths
@@ -38,7 +36,6 @@ def pipeline() -> Pipeline:
             branches=paths.BRANCHES_DIR / "scenarios.yaml",
             artifact=f"artifacts/{location}.hdf",
             outputs=f"simulation/{location}",
-            env=sys.prefix,
             options={"project": PROJECT},
             # psimulate holds the step's node until its own Jobmon workflow ends, so the
             # step needs the runtime of the whole simulation, not of one simulation task.

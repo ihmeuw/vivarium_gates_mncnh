@@ -20,8 +20,6 @@ sepsis effects and maternal disorder PAFs). Their scripts write only into the so
 tree, so ``make_artifacts`` reads their committed outputs.
 """
 
-import sys
-
 from vivarium.dagger.frontend import Pipeline
 
 from vivarium_gates_mncnh.constants import data_keys, metadata, paths
@@ -107,7 +105,6 @@ def pipeline() -> Pipeline:
             branches=PAF_CODE_DIR / "lbwsg_paf_branches.yaml",
             artifact=f"paf/initial/{loc}.hdf",
             outputs=f"paf/enn_simulation/{loc}",
-            env=sys.prefix,
             options={"project": PROJECT},
             resources=PAF_SIMULATION_RESOURCES,
             name=f"paf_enn[{loc}]",
@@ -145,7 +142,6 @@ def pipeline() -> Pipeline:
             branches=PAF_CODE_DIR / "lbwsg_paf_branches.yaml",
             artifact=f"paf/enn/{loc}.hdf",
             outputs=f"paf/lnn_simulation/{loc}",
-            env=sys.prefix,
             options={"project": PROJECT},
             resources=PAF_SIMULATION_RESOURCES,
             name=f"paf_lnn[{loc}]",
