@@ -1,0 +1,16 @@
+s0: tasks by hardware model {'c6320': 160}
+s1: tasks by hardware model {'c6320': 58, 'sr630v3': 102}
+d: tasks by hardware model {'c6320': 73, 'r650xs': 56, 'sr630v3': 31}
+d-local: tasks by hardware model {'c6320': 6, 'r650xs': 94, 'sr630v3': 60}
+pakistan s0 against s1: {('different class', 'differ'): 72, ('same class', 'equal'): 8}
+pakistan s0 against d: {('different class', 'differ'): 8, ('same class', 'equal'): 72}
+pakistan s0 against d-local: {('different class', 'differ'): 74, ('same class', 'equal'): 6}
+pakistan s1 against d: {('different class', 'differ'): 68, ('same class', 'equal'): 12}
+pakistan s1 against d-local: {('different class', 'differ'): 12, ('same class', 'equal'): 68}
+pakistan d against d-local: {('different class', 'differ'): 66, ('same class', 'equal'): 14}
+ethiopia s0 against s1: {('different class', 'differ'): 30, ('same class', 'differ'): 50}
+ethiopia s0 against d: {('different class', 'differ'): 79, ('same class', 'differ'): 1}
+ethiopia s0 against d-local: {('different class', 'differ'): 80}
+ethiopia s1 against d: {('different class', 'differ'): 51, ('same class', 'equal'): 29}
+ethiopia s1 against d-local: {('different class', 'differ'): 50, ('same class', 'differ'): 30}
+ethiopia d against d-local: {('different class', 'differ'): 1, ('same class', 'differ'): 79}

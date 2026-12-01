@@ -2250,6 +2250,9 @@ ticket.
 
 ### Next step: Option 4
 
+Option 4 has since run. Its walkthrough is `WALKTHROUGH-OPTION4.md`, beside this file. The
+rest of this section is the plan as it stood at G4.
+
 Patrick Nast decided at G4 that Option 4 comes next, after its own scoping decision in
 the style of G0. Option 4 is a one-location slice (Ethiopia) through both halves of the
 status quo, data generation and simulation. In it, the five phases of the LBWSG PAF
