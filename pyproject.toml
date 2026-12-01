@@ -85,11 +85,10 @@ vivarium-build-utils = { git = "https://github.com/ihmeuw/vivarium-suite.git", s
 vivarium-cluster-tools = { git = "https://github.com/ihmeuw/vivarium-suite.git", subdirectory = "libs/cluster-tools", branch = "epic/uv-environments" }
 vivarium-psimulate = { git = "https://github.com/ihmeuw/vivarium-suite.git", subdirectory = "libs/psimulate", branch = "epic/uv-environments" }
 # MIC-7876: dagger from epic/dagger-docs, which has the Python pipeline API that the
-# MNCNH pipeline definitions use. The rev is the head of the branch
-# pnast/dagger/mic-7876/default-step-env, which lets a simulation or notebook step
-# leave out env. Move it to the epic's tip when that branch has merged.
+# MNCNH pipeline definitions use. The rev is the epic's head after vivarium-suite PR
+# #514, which lets a simulation or notebook step leave out env.
 # cluster-tools and psimulate stay on the uv epic, which this environment needs.
-vivarium-dagger = { git = "https://github.com/ihmeuw/vivarium-suite.git", subdirectory = "libs/dagger", rev = "568101aef743329cc5bbf5d0c0030000abd0ff97" }
+vivarium-dagger = { git = "https://github.com/ihmeuw/vivarium-suite.git", subdirectory = "libs/dagger", rev = "290d51fd79145fc0e1c286acadc577629db04e5b" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
