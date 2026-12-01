@@ -40,5 +40,7 @@ table = pd.DataFrame({"mms_scaleup": mms, "baseline": base})
 table["relative_difference"] = (table.mms_scaleup - table.baseline) / table.baseline
 table["mms_lower"] = table.mms_scaleup < table.baseline
 pd.set_option("display.width", 200)
-print(f"cell {target}: groups where MMS is not lower: {(~table.mms_lower).sum()} of {len(table)}")
+print(
+    f"cell {target}: groups where MMS is not lower: {(~table.mms_lower).sum()} of {len(table)}"
+)
 print(table.sort_values("relative_difference", ascending=False).to_string())

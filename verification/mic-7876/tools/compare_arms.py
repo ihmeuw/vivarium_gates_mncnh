@@ -15,9 +15,12 @@ Each arm is described by a JSON file::
         "started_at": "2026-12-01T09:00:00-08:00"
     }
 
+An arm that builds its own artifact also names it, as ``"data": {"artifact": "<path>"}``,
+so that its path is replaced with a placeholder like the arm's other paths.
+
 Run the script as::
 
-    python compare_arms.py ARM_A.json ARM_B.json [--strict] [--report REPORT.md]
+    python compare_arms.py ARM_A.json ARM_B.json [--strict] [--rtol RTOL] [--report REPORT.md]
 
 The script imports nothing from this package. It needs only pandas, pyarrow and PyYAML,
 so it runs in the environment of any arm. It writes a markdown report to standard output,
@@ -26,7 +29,10 @@ its result and a reason:
 
 1. Locations: both view manifests name the same locations.
 2. Result files: per location and metric, both arms have the same task files, and each
-   pair of files holds the same data after the columns and rows are sorted.
+   pair of files holds the same data after the columns and rows are sorted. With
+   ``--rtol``, floating-point values may differ by that relative tolerance, because
+   elementwise functions and sums give different last digits on cluster nodes of
+   different hardware. Every other column is still compared exactly.
 3. Freshness: every result file, the JUnit report and every executed notebook of an arm
    is newer than the arm's ``started_at``. No result file is missing that the other arm
    has, or that a task recorded in the run's ``metadata/`` folder should have written.
@@ -40,6 +46,8 @@ its result and a reason:
    same text outputs after the arm's own paths are replaced with placeholders. In the
    outputs, terminal colour codes are removed, and log timestamps and object memory
    addresses are replaced with placeholders, because they change on every execution.
+   A log record that repeats what a GBD worker process wrote to its standard error is
+   removed, because that process sometimes prints an error while it exits.
 
 The ``_SUCCESS`` sentinel and the ``logs/`` and ``metadata/`` folders of a run are not
 compared. Check 3 uses only the file names in ``metadata/``.
@@ -97,6 +105,14 @@ LOG_TIMESTAMP = re.compile(
 MEMORY_ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
 # Warnings name the kernel's temporary cell file, which holds the kernel's process id.
 KERNEL_PID = re.compile(r"ipykernel_\d+")
+# vivarium_gbd_access logs whatever its worker process wrote to standard error. The
+# worker sometimes prints an "Exception ignored" traceback while it exits, so the record
+# appears in some executions and not in others. The record ends at the next log record.
+GBD_WORKER_STDERR = re.compile(
+    r"^<TIME> \| DEBUG +\| vivarium_gbd_access\._remote\.dispatch:\S+ - GBD worker stderr:\n"
+    r"(?:(?!<TIME> \| ).*\n?)*",
+    re.MULTILINE,
+)
 INJECTED_PARAMETERS_TAG = "injected-parameters"
 # psimulate writes the keyspace's values in an order that varies from run to run. Task
 # ids come from each branch, not from this order, so the order is not compared.
@@ -129,6 +145,8 @@ class Arm:
     executed_notebooks: Path
     started_at: datetime
     clone_root: Path
+    # The artifact that the arm built, when it built one.
+    artifact: str | None = None
     view: str | None = None
     locations: dict[str, Path] | None = None
     # The name of each location's link in the view: the run's psimulate timestamp.
@@ -286,6 +304,9 @@ def load_arm(arm_file: Path) -> Arm:
         started_at=started_at,
         clone_root=executed.parents[len(EXECUTED_NOTEBOOKS_SUFFIX) - 1],
     )
+    data = spec.get("data")
+    if isinstance(data, dict) and isinstance(data.get("artifact"), str):
+        arm.artifact = str(arm_folder / data["artifact"])
     _read_manifest(arm)
     if arm.locations is not None:
         arm.listings = {
@@ -381,13 +402,16 @@ def build_normaliser(arm: Arm, specifications: dict[str, Any]) -> PathNormaliser
     Returns
     -------
         A normaliser that replaces the view folder with ``<VIEW>``, each run directory
-        with ``<RUN:location>`` and the clone root with ``<CLONE>``. Each view link,
+        with ``<RUN:location>``, the clone root with ``<CLONE>`` and the arm's own
+        artifact with ``<ARTIFACT>``. Each view link,
         ``<view>/<location>/<timestamp>``, becomes ``<VIEW>/<location>/<RUN>``, and the
         run time that ``ValidationContext.metadata`` renders from that timestamp becomes
         ``<RUN_TIME>``: the YAML runner and psimulate stamp runs at different moments,
         so the timestamps differ between arms.
     """
     replacements = [(str(arm.clone_root), "<CLONE>")]
+    if arm.artifact:
+        replacements.append((arm.artifact, "<ARTIFACT>"))
     literals = []
     if arm.view:
         replacements.append((arm.view, "<VIEW>"))
@@ -477,8 +501,13 @@ def canonical_frame(path: Path) -> pd.DataFrame:
     return frame.reset_index(drop=True)
 
 
-def check_result_files(arm_a: Arm, arm_b: Arm, locations: list[str]) -> list[CheckResult]:
-    """Check 2: per location and metric, the same task files holding the same data."""
+def check_result_files(
+    arm_a: Arm, arm_b: Arm, locations: list[str], rtol: float = 0.0
+) -> list[CheckResult]:
+    """Check 2: per location and metric, the same task files holding the same data.
+
+    With ``rtol`` above zero, floating-point values may differ by that relative tolerance.
+    """
     results = []
     total_compared = 0
     for location in locations:
@@ -507,7 +536,7 @@ def check_result_files(arm_a: Arm, arm_b: Arm, locations: list[str]) -> list[Che
                 )
             )
         for metric in sorted(set(listing_a) & set(listing_b)):
-            result, compared = _compare_metric(arm_a, arm_b, location, metric)
+            result, compared = _compare_metric(arm_a, arm_b, location, metric, rtol)
             total_compared += compared
             results.append(result)
     results.append(
@@ -522,7 +551,7 @@ def check_result_files(arm_a: Arm, arm_b: Arm, locations: list[str]) -> list[Che
 
 
 def _compare_metric(
-    arm_a: Arm, arm_b: Arm, location: str, metric: str
+    arm_a: Arm, arm_b: Arm, location: str, metric: str, rtol: float = 0.0
 ) -> tuple[CheckResult, int]:
     files_a = arm_a.listings[location][metric]
     files_b = arm_b.listings[location][metric]
@@ -540,7 +569,11 @@ def _compare_metric(
         path_b = arm_b.locations[location] / "results" / metric / file_name
         try:
             pd.testing.assert_frame_equal(
-                canonical_frame(path_a), canonical_frame(path_b), check_exact=True
+                canonical_frame(path_a),
+                canonical_frame(path_b),
+                check_exact=rtol == 0,
+                rtol=rtol,
+                atol=0.0,
             )
         except AssertionError as error:
             differing += 1
@@ -930,7 +963,11 @@ def _notebook_cells(path: Path, normaliser: PathNormaliser) -> list[tuple[str, s
         for output in cell.get("outputs", []):
             kind = output.get("output_type")
             if kind == "stream":
-                outputs.append(f"[{output.get('name')}]\n{_join(output.get('text', ''))}")
+                text = _stable_output(normaliser.text(_join(output.get("text", ""))))
+                text = GBD_WORKER_STDERR.sub("", text)
+                # A stream that held only a removed record is left out with it.
+                if text.strip():
+                    outputs.append(f"[{output.get('name')}]\n{text}")
             elif kind in ("execute_result", "display_data"):
                 text = output.get("data", {}).get("text/plain")
                 if text is not None:
@@ -1053,7 +1090,10 @@ def _first_difference(text_a: str, text_b: str, name_a: str, name_b: str) -> str
 
 
 def compare(
-    arm_a: Arm, arm_b: Arm, expected_failures: frozenset[str] = frozenset()
+    arm_a: Arm,
+    arm_b: Arm,
+    expected_failures: frozenset[str] = frozenset(),
+    rtol: float = 0.0,
 ) -> list[CheckResult]:
     """Run every check on two loaded arms.
 
@@ -1066,6 +1106,9 @@ def compare(
     expected_failures
         Test ids, such as ``test_results_notebook[neonatal]``, that must fail in both
         arms for check 5 to pass.
+    rtol
+        The relative tolerance for floating-point values in result files. Zero compares
+        them exactly.
 
     Returns
     -------
@@ -1075,7 +1118,7 @@ def compare(
     manifests_read = arm_a.locations is not None and arm_b.locations is not None
     if manifests_read:
         locations = sorted(set(arm_a.locations) & set(arm_b.locations))
-        results += check_result_files(arm_a, arm_b, locations)
+        results += check_result_files(arm_a, arm_b, locations, rtol)
         results += check_freshness(arm_a, arm_b)
         specifications = {
             arm.name: {
@@ -1130,6 +1173,15 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Fail on any difference, not only on a missing, stale or failed run.",
     )
+    parser.add_argument(
+        "--rtol",
+        type=float,
+        default=0.0,
+        help=(
+            "The relative tolerance for floating-point values in result files. The "
+            "default, 0, compares them exactly."
+        ),
+    )
     parser.add_argument("--report", type=Path, help="Also write the report to this file.")
     parser.add_argument(
         "--expected-failure",
@@ -1153,9 +1205,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"compare_arms: both arms are named {arm_a.name!r}.", file=sys.stderr)
         return 2
 
-    results = compare(arm_a, arm_b, frozenset(args.expected_failure))
+    results = compare(arm_a, arm_b, frozenset(args.expected_failure), args.rtol)
     exit_status = exit_status_for(results, args.strict)
     report = render_report(arm_a, arm_b, results, args.strict, exit_status)
+    if args.rtol:
+        report = report.replace(
+            "\n\n## 1.",
+            f"\n\nFloating-point result values may differ by a relative tolerance of "
+            f"{args.rtol:g}.\n\n## 1.",
+            1,
+        )
     print(report, end="")
     if args.report is not None:
         args.report.write_text(report)

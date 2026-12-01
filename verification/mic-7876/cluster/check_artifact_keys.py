@@ -17,7 +17,9 @@ NEEDED = "risk_effect.hemorrhage_hemoglobin_shift.pph_shift_0_6w"
 spec = yaml.safe_load(
     Path("src/vivarium_gates_mncnh/model_specifications/model_spec.yaml").read_text()
 )
-print("model_spec.yaml artifact_path:", spec["configuration"]["input_data"].get("artifact_path"))
+print(
+    "model_spec.yaml artifact_path:", spec["configuration"]["input_data"].get("artifact_path")
+)
 
 folders = (
     [ROOT / name for name in sys.argv[1:]]

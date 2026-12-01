@@ -60,7 +60,12 @@ def _write_arm(root: Path, arm: str, started_at: datetime) -> Path:
         )
         specification = {
             "configuration": {
-                "input_data": {"artifact_path": f"/frozen/{location}.hdf"},
+                # The Ethiopia artifact is the arm's own, so its path differs.
+                "input_data": {
+                    "artifact_path": f"{arm_root}/artifact/ethiopia.hdf"
+                    if location == "ethiopia"
+                    else f"/frozen/{location}.hdf"
+                },
                 "output_data": {"results_directory": recorded},
             }
         }
@@ -105,6 +110,18 @@ def _write_arm(root: Path, arm: str, started_at: datetime) -> Path:
         f"2026-12-01 {hour:02d}:50:19.110 | INFO     | module:function:13 - no offset\n"
         f"/tmp/ipykernel_{pid}/787536771.py:3: SettingWithCopyWarning: \n"
     )
+    # A GBD worker's error at exit is logged in some executions only.
+    worker_stderr = (
+        f"2026-12-01 {hour:02d}:50:20.000 | DEBUG    | "
+        "vivarium_gbd_access._remote.dispatch:dispatch:164 - GBD worker stderr:\n"
+        "Exception ignored in: <finalize object at 0x7f0000000000; dead>\n"
+        "AttributeError: 'NoneType' object has no attribute 'Empty'\n"
+    )
+    extra_streams = (
+        [{"output_type": "stream", "name": "stderr", "text": [worker_stderr]}]
+        if arm == "s1"
+        else []
+    )
     injected = (
         [f'results_base_dir = "{view}"\n']
         if arm == "s1"
@@ -136,6 +153,7 @@ def _write_arm(root: Path, arm: str, started_at: datetime) -> Path:
                         ],
                     },
                     {"output_type": "stream", "name": "stderr", "text": [log_line]},
+                    *extra_streams,
                     {
                         "output_type": "execute_result",
                         "execution_count": 2,
@@ -157,6 +175,7 @@ def _write_arm(root: Path, arm: str, started_at: datetime) -> Path:
                 "junit": str(junit),
                 "executed_notebooks": str(executed),
                 "started_at": started_at.isoformat(),
+                "data": {"artifact": f"{arm_root}/artifact/ethiopia.hdf"},
             }
         )
     )
@@ -201,6 +220,9 @@ def test_perturbed_value_fails_under_strict(arms: tuple[Path, list[str]]) -> Non
     frame["value"] += 1e-12
     frame.to_parquet(path)
     assert compare_arms.main([*arm_files, "--strict"]) == 1
+    # A tolerance accepts a difference within it, and no larger one.
+    assert compare_arms.main([*arm_files, "--strict", "--rtol", "1e-11"]) == 0
+    assert compare_arms.main([*arm_files, "--strict", "--rtol", "1e-13"]) == 1
     # Without --strict, a difference in content is reported but does not fail the run.
     assert compare_arms.main(arm_files) == 0
 
