@@ -20,7 +20,8 @@ dagger run  -c vivarium_gates_mncnh.pipelines.example.pipeline --local  # run
 ```
 
 It records the code version, runs four small simulations of a toy model, sums the
-deaths by draw, and shows them in a notebook. The outputs go to
+deaths by draw, and shows them in a notebook. The four simulations run on the cluster
+through psimulate's own Jobmon workflow, also with `--local`. The outputs go to
 `/mnt/share/scratch/users/<you>/mncnh_pipeline_example/toy/`. Open `report.ipynb` there.
 Then change something, such as the population size in `example/toy_model.yaml`, and run
 it again.
@@ -161,7 +162,7 @@ dagger run  -c vivarium_gates_mncnh.pipelines.simulation          # run it throu
 | `dagger graph -c FILE graph.md` | Draws the steps and the files between them. |
 | `dagger preview -c FILE` | Lists the steps that would run. |
 | `dagger run -c FILE` | Runs every step as a Jobmon task on the cluster. |
-| `dagger run -c FILE --local` | Runs every step in the current session or allocation. |
+| `dagger run -c FILE --local` | Runs every step as a process in the current session or allocation. |
 | `dagger run -c FILE --until STEP` | Runs only `STEP` and the steps it depends on. |
 
 `FILE` is a path such as `my_pipeline.py`, or a module such as
@@ -170,6 +171,13 @@ named `pipeline`.
 
 Options of `dagger run` for a run through Jobmon: `-P` sets the project, `-q` the
 queue, and `-m` the number of attempts for each step.
+
+`--local` is about the steps, not about what a step does inside. A simulation step runs
+`psimulate run`, and psimulate always sends its simulations to the cluster as its own
+Jobmon workflow. So a `--local` run of a pipeline with a simulation step still shows a
+psimulate workflow in the Jobmon GUI, and it still needs the cluster. Without `--local`
+there are two levels: dagger's workflow with one task per step, and one psimulate
+workflow for each simulation step.
 
 ## Resources
 
@@ -193,7 +201,7 @@ A step that reads `/snfs1` needs an archive node: `resources={"constraints": "ar
 | Per-location steps | One block of YAML per location. | A `for` loop. |
 | Looking before running | Read the YAML. | `dagger show`, `dagger graph`, `dagger preview`. |
 | Running part of it | Edit the YAML. | `--until STEP`. |
-| Running without Jobmon | Not available. | `--local`. |
+| Running the steps without Jobmon | Not available. | `--local`. A simulation step still uses Jobmon inside psimulate. |
 | Environments | `environment:` per step. | The pipeline's own. `env=` on a step that needs another. |
 | Restart after a failure | `dagger restart`. | Run again. In this alpha every step runs again. |
 | A missing or misspelled input | Found when the step runs. | Found when the pipeline is loaded. |
