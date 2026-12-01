@@ -1,0 +1,19 @@
+# A toy vivarium model: 1,000 simulants, weekly time steps for one year, a mortality
+# component and a deaths observer. It needs no artifact.
+components:
+  vivarium.engine.examples.disease_model:
+    population:
+      - BasePopulation()
+    observer:
+      - DeathsObserver()
+configuration:
+  time:
+    start: {year: 2025, month: 1, day: 1}
+    end: {year: 2026, month: 1, day: 1}
+    step_size: 7  # days
+  population:
+    population_size: 1000
+  randomness:
+    key_columns: []
+  mortality:
+    mortality_rate: 0.1

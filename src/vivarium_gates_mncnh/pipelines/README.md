@@ -8,6 +8,23 @@ any model repository.
 The Python API is an alpha. This guide describes the version that this repository
 installs.
 
+## Try it first
+
+`pipelines/example/pipeline.py` is a toy pipeline that uses every kind of step and runs
+in about three minutes. Run it on a cluster node, from the repository root, with the
+`.venv` activated:
+
+```
+dagger show -c vivarium_gates_mncnh.pipelines.example.pipeline          # look
+dagger run  -c vivarium_gates_mncnh.pipelines.example.pipeline --local  # run
+```
+
+It records the code version, runs four small simulations of a toy model, sums the
+deaths by draw, and shows them in a notebook. The outputs go to
+`/mnt/share/scratch/users/<you>/mncnh_pipeline_example/toy/`. Open `report.ipynb` there.
+Then change something, such as the population size in `example/toy_model.yaml`, and run
+it again.
+
 ## The idea in one minute
 
 A pipeline is a Python function that returns a `Pipeline`. You add steps to it. Each
@@ -72,9 +89,9 @@ p.add_command_step(
 )
 ```
 
-The command runs in the pipeline's own environment, so activate the `.venv` before you
+Every step runs in the pipeline's own environment, so activate the `.venv` before you
 run dagger. Pass `env=` only when a step needs another environment. The command runs
-under `sh`, not `bash`.
+under `bash`.
 
 When a tool takes a folder and not a file, name the folder in the command directly, as
 `pipelines/data_generation.py` does. `inputs` and `outputs` still name the files.
@@ -87,7 +104,6 @@ p.add_simulation_step(
     branches=paths.BRANCHES_DIR / "scenarios.yaml",
     artifact="artifacts/ethiopia.hdf",
     outputs="simulation/ethiopia",
-    env=sys.prefix,
     options={"project": "proj_simscience"},
     resources={"memory": 4, "runtime": 24 * 3600},
     name="simulation[ethiopia]",
@@ -98,7 +114,6 @@ p.add_simulation_step(
   that builds the artifact. In the second case the simulation waits for the build.
 - `options` are the options of `psimulate run`, such as `peak_memory`, `max_runtime`
   and `queue`. `project` is required.
-- `env` is required here. `sys.prefix` is the environment that dagger itself runs in.
 - `resources` are for the step that waits for psimulate, so `runtime` must cover the
   whole simulation.
 - The output is one fixed run directory, not a new timestamped folder. dagger replaces
@@ -112,7 +127,6 @@ p.add_notebook_step(
     executed="checks/check.ipynb",
     inputs={"results_dir": "simulation/ethiopia"},
     parameters={"draws": 20},
-    env=sys.prefix,
 )
 ```
 
@@ -123,6 +137,7 @@ arrives there as a variable.
 
 | File | What it runs |
 | --- | --- |
+| `pipelines/example/pipeline.py` | The toy pipeline above. |
 | `pipelines/simulation.py` | One simulation step per location. This is `workflow_config.yaml` as a pipeline. |
 | `pipelines/data_generation.py` | The generated inputs and one artifact per location. This is `artifact_workflow.yaml` as a pipeline. |
 
@@ -179,7 +194,7 @@ A step that reads `/snfs1` needs an archive node: `resources={"constraints": "ar
 | Looking before running | Read the YAML. | `dagger show`, `dagger graph`, `dagger preview`. |
 | Running part of it | Edit the YAML. | `--until STEP`. |
 | Running without Jobmon | Not available. | `--local`. |
-| Environments | `environment:` per step. | `env=` per step. |
+| Environments | `environment:` per step. | The pipeline's own. `env=` on a step that needs another. |
 | Restart after a failure | `dagger restart`. | Run again. In this alpha every step runs again. |
 | A missing or misspelled input | Found when the step runs. | Found when the pipeline is loaded. |
 
