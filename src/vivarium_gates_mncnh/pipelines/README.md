@@ -67,14 +67,17 @@ p.add_command_step(
     "python {script} -o {rrs}",
     inputs={"script": "scripts/stillbirth.py"},
     outputs={"rrs": "generated/iv_iron_stillbirth_rrs.csv"},
-    env=sys.prefix,
     resources={"memory": 16, "runtime": 1800},
     name="stillbirth",
 )
 ```
 
-`env` is the environment that the command runs in. `sys.prefix` means the environment
-that dagger itself runs in. The command runs under `sh`, not `bash`.
+The command runs in the pipeline's own environment, so activate the `.venv` before you
+run dagger. Pass `env=` only when a step needs another environment. The command runs
+under `sh`, not `bash`.
+
+When a tool takes a folder and not a file, name the folder in the command directly, as
+`pipelines/data_generation.py` does. `inputs` and `outputs` still name the files.
 
 ### A simulation step
 
@@ -95,6 +98,7 @@ p.add_simulation_step(
   that builds the artifact. In the second case the simulation waits for the build.
 - `options` are the options of `psimulate run`, such as `peak_memory`, `max_runtime`
   and `queue`. `project` is required.
+- `env` is required here. `sys.prefix` is the environment that dagger itself runs in.
 - `resources` are for the step that waits for psimulate, so `runtime` must cover the
   whole simulation.
 - The output is one fixed run directory, not a new timestamped folder. dagger replaces
