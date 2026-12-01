@@ -1,6 +1,6 @@
 # Writing a model pipeline with dagger
 
-This guide is for researchers. It shows how a model's workflow is written as a Python
+This guide shows how a model's workflow is written as a Python
 pipeline with `vivarium-dagger`, how that compares with the workflow YAML, and which
 options you have. It uses this repository as the example. The same pattern applies to
 any model repository.
