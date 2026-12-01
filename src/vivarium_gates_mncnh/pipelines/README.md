@@ -115,19 +115,24 @@ p.add_notebook_step(
 The notebook needs a cell with the `parameters` tag. Each input path and each parameter
 arrives there as a variable.
 
-## This repository's pipeline
+## This repository's pipelines
 
-`pipelines/simulation.py` is the whole simulation workflow: one simulation step per
-location, written in a loop.
+| File | What it runs |
+| --- | --- |
+| `pipelines/simulation.py` | One simulation step per location. This is `workflow_config.yaml` as a pipeline. |
+| `pipelines/data_generation.py` | The generated inputs and one artifact per location. This is `artifact_workflow.yaml` as a pipeline. |
 
 ```
-dagger show -c vivarium_gates_mncnh.pipelines.simulation     # what each step reads, writes and runs
-dagger run  -c vivarium_gates_mncnh.pipelines.simulation     # run it through Jobmon
+dagger show -c vivarium_gates_mncnh.pipelines.data_generation     # what each step reads, writes and runs
+dagger run  -c vivarium_gates_mncnh.pipelines.simulation          # run it through Jobmon
 ```
 
-A longer example, with data generation, artifact builds and simulations that depend on
-them, is `verification/mic-7876/pipelines/slice_verification.py`. Ignore its first and
-last steps, which exist only for a verification.
+`data_generation.py` is the one to read for a longer example. It shows:
+
+- a check that later steps wait for, because they name its output as an input;
+- a loop over locations;
+- an artifact that one step builds and a simulation step then reads;
+- a command step that collects a simulation's results for the next step.
 
 ## Commands
 

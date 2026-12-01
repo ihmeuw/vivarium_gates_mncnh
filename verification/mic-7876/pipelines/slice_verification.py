@@ -106,7 +106,7 @@ def _slice_pipeline(root: Path) -> Pipeline:
             / "hemoglobin_effects"
             / "hgb_birth_effect_generation.py",
             "scripts/generate_caps.py": DATA_DIR / "lbwsg_rr_caps" / "generate_caps.py",
-            "scripts/collect_paf_results.py": VERIFICATION_DIR
+            "scripts/collect_paf_results.py": paths.BASE_DIR
             / "tools"
             / "collect_paf_results.py",
             "scripts/results_view.py": VERIFICATION_DIR / "tools" / "results_view.py",

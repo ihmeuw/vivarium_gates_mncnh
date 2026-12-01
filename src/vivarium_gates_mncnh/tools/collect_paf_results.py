@@ -1,11 +1,11 @@
 """Collect the results of one LBWSG PAF simulation into the files make_artifacts reads.
 
-The status quo does this inside ``run_paf_sim_step.py``: after psimulate ends, it calls
-``move_results`` to turn each matching metric folder of the run into one parquet file
-in the source tree. Arm D of the MIC-7876 slice runs the PAF simulations as stock
-simulation steps, so this script is the separate step that does the same collection,
-with two differences: it writes to a folder that the pipeline declares, and it leaves
-the simulation step's run directory as it is.
+``run_paf_sim_step.py`` does this after psimulate ends: it calls ``move_results`` to turn
+each matching metric folder of the run into one parquet file in the source tree. In a
+dagger pipeline the PAF simulation is a simulation step, and this script is the step
+that follows it. It does the same collection, with two differences: it writes to a
+folder that the pipeline declares, and it leaves the simulation's run directory as it
+is.
 
 Usage::
 
