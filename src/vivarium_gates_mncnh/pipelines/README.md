@@ -225,3 +225,103 @@ Both forms run with the same `dagger run -c` command, and a YAML file still work
 - Floating-point results can differ in the last digits between cluster nodes of
   different hardware. This is a property of the cluster, not of dagger, and the YAML
   workflow has it too.
+
+## FAQ
+
+**Does a run skip the steps whose inputs did not change?**
+Not yet. In this alpha every step runs on every run. `--until STEP` is the way to run
+less: it runs only that step and the steps it depends on. The design allows skipping,
+because every step declares its inputs and outputs, but the check that decides whether
+a step's code changed is not built.
+
+**Is there a cache that people share?**
+There is no cache yet. What people share today is the output folder: one folder per
+run name under `PIPELINE_ROOT`, where everyone finds the same files in the same places.
+dagger takes a lock on a pipeline while it runs, so two people cannot run the same run
+name at the same time.
+
+**Can I run up to the artifacts, look at them, and then continue?**
+Yes for the first half. `dagger run -c ... --until 'artifact[ethiopia]'` stops there, and
+`--until` can be repeated to name more steps. To continue, run the pipeline again. In
+the alpha that also runs the earlier steps again.
+
+**Can I force one step to run, or mark one as unaffected by my change?**
+`dagger force STEP` exists. Because every step runs anyway, it does the same as `run`
+today. There is no option to skip a step.
+
+**Is there a dry run?**
+`dagger preview` lists the steps that would run and why. `dagger show` prints what each
+step reads, writes and runs. Neither runs anything.
+
+**Can I see the dependency graph?**
+`dagger graph -c FILE graph.md` writes the steps and the files between them as a Mermaid
+diagram, which GitHub and VS Code draw. It is a file that you write again after a
+change. It is not an interactive view and it does not reload itself.
+
+**Is the whole model one command with a run name?**
+Each pipeline is one command. This repository has two, data generation and simulation,
+as it has two workflow YAML files. They are not joined yet: `data_generation.py` writes
+its artifacts under `PIPELINE_ROOT`, and `simulation.py` reads artifacts from
+`ARTIFACT_ROOT`. Nothing in dagger prevents one pipeline. A simulation step can name an
+artifact that an earlier step builds, and it then waits for that step. The run name is
+not a command-line option. It is `MODEL_RESULTS_DIR` in `constants/paths.py`.
+
+**What do I do to add a location?**
+Add it to `metadata.LOCATIONS`. Both pipelines loop over that list, so the new location
+gets its own steps. Data that the steps do not generate must exist for it, such as the
+committed files that the first artifact build reads.
+
+**Do steps read and write artifact keys?**
+No. Steps pass files to each other. An artifact is one file, which a `make_artifacts`
+step builds, and `loader.py` still loads every key. A python step returns a DataFrame,
+and dagger saves it as a `.parquet` or `.csv` file, not into an artifact.
+
+**How does a value that we compute ourselves get into the artifact?**
+The LBWSG PAFs are this case. A simulation step runs the PAF simulation. A command step
+collects its results into files. A `make_artifacts` step copies the artifact, builds
+the two PAF keys again with `-r`, and reads the new files through `--pafs-dir`. The
+loader function for those keys reads files and not GBD, which is one-time setup in
+`loader.py`. `data_generation.py` shows all three steps.
+
+**Do I have to pass the location to every step?**
+The loop is a plain Python `for` loop, and you write the location into each step's
+command, file keys and name. There is no helper that fills it in.
+
+**Can a failed test stop the run?**
+A step that fails stops every step that depends on it. So a command step that runs
+`pytest` stops the steps that name its output as an input. One case does not work yet: a
+simulation step cannot wait for a test step, because it takes only its spec, its
+branches file and its artifact as inputs. A notebook step keeps the executed notebook
+as an output, also when the notebook fails.
+
+**What happens after a failure in the middle?**
+The outputs of the finished steps stay. A failed simulation step leaves the last
+complete run in place and keeps the partial run beside it. Fix the cause and run again.
+There is no resume in the alpha, so the finished steps run again. Through Jobmon each
+step is tried once unless you pass `-m`.
+
+**Do I need separate artifact and simulation environments?**
+No. This repository has one `.venv`, and every step runs in it. `env=` on a step is for
+the case where one step needs another environment.
+
+**Do I have to set memory and runtime on every step?**
+No. A step without `resources` gets 1 GB, one hour and one core on `all.q`.
+
+**Can a step fan out over draws?**
+Not by itself. A step is one command, one function or one simulation. A loop in the
+pipeline can add one step per draw. A script can also run its draws in parallel inside
+one step, as the hemoglobin scripts do with `parallel_runner.py`. Those three steps are
+not in `data_generation.py` yet, because they write only into the source tree.
+
+**Does dagger record which data and code a result came from?**
+Partly. Every output of a run is under that run's folder, `dagger show` lists what each
+step read and wrote, and the first step of `data_generation.py` writes the commit to
+`guard/head.txt`. dagger does not version data. A file that a step reads from outside
+the pipeline is recorded by its path only.
+
+**Does the pipeline give the same results as the workflow YAML?**
+For a slice of this model (data generation, artifact and simulation for one location),
+the generated files and all 141 artifact keys were equal between the two. Of the 124
+kinds of simulation result, 100 were equal. The other 24 are sums of floating-point
+numbers. They differed by at most 1e-12 relative, and the difference followed the
+hardware of the compute node, not the tool that ran the step.
