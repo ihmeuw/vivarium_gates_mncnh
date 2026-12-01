@@ -75,7 +75,10 @@ echo "== HEAD $(git rev-parse HEAD)"
 # Where the arm writes, and the check that every such path is under the arm's folder.
 case $ARM in
 s0 | s1)
-    RUN=(dagger run -c "$V/model_specifications/workflow_slice_$ARM.yaml")
+    # Two workflows, as in the status quo: the data one builds the artifact that the
+    # simulation one needs at its start.
+    RUN=(dagger run -c "$V/model_specifications/workflow_slice_${ARM}_data.yaml")
+    THEN=(dagger run -c "$V/model_specifications/workflow_slice_${ARM}_simulation.yaml")
     VIEW=$A/view.json
     JUNIT=$A/pytest.xml
     DATA=$C/src/vivarium_gates_mncnh/data
@@ -84,9 +87,9 @@ s0 | s1)
     PAFS=$DATA/lbwsg_paf/outputs/paf_outputs/ethiopia
     PRETERM=$DATA/lbwsg_paf/outputs/preterm_prevalence_outputs/ethiopia
     ARTIFACT=$A/artifacts/ethiopia.hdf
-    # Every shared-drive path in the YAML is under this option's scratch folder, except
+    # Every shared-drive path in the YAMLs is under this option's scratch folder, except
     # the frozen Pakistan artifact, which is only read.
-    outside=$(grep -oE "/(mnt|ihme|share|snfs1|home)/[^ \"']*" "${RUN[3]}" | sort -u |
+    outside=$(grep -ohE "/(mnt|ihme|share|snfs1|home)/[^ \"']*" "${RUN[3]}" "${THEN[3]}" | sort -u |
         grep -v "^$O/" | grep -vx "$FROZEN" || true)
     ;;
 d | d-local)
@@ -139,5 +142,9 @@ cat "$A/arm.json"
 echo "== ${RUN[*]}  $(date -Is)"
 status=0
 "${RUN[@]}" || status=$?
+if [ $status -eq 0 ] && [ -n "${THEN:-}" ]; then
+    echo "== ${THEN[*]}  $(date -Is)"
+    "${THEN[@]}" || status=$?
+fi
 echo "== arm $ARM finished with exit status $status  $(date -Is)"
 exit $status

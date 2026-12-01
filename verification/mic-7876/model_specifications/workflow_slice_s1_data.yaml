@@ -1,0 +1,82 @@
+# ==========================================================================
+# MIC-7876 Option 4, arm S1: the status quo for a one-location slice, run by
+# vivarium-dagger's YAML runner from this branch's locked .venv.
+#
+# The data steps are artifact_workflow.yaml reduced to Ethiopia, without the
+# hemoglobin per-draw steps (their committed outputs stay frozen). The
+# simulation and test steps are workflow_config.yaml at reduced scale, as in
+# Option 1. Pakistan runs on a frozen artifact, only so that the five results
+# notebooks can run.
+#
+# Run `dagger run` from the root of the S1 clone: the paths in the steps are
+# relative to it. The stillbirth, caps and PAF steps write into the clone's
+# source tree, as the status quo does.
+#
+# Differences from artifact_workflow.yaml, apart from the reduction:
+# - lbwsg_pafs has 6 hours, not 1: no measured time exists for its five phases.
+# - make_artifacts builds one location in its own process, so it has the
+#   memory, runtime and archive node that the status quo gives each location's
+#   task of an "all" build (10 GB, 3 hours).
+#
+# The slice is two workflows, as the status quo is: this file and
+# workflow_slice_s1_simulation.yaml. The YAML runner checks at its start that each
+# simulation's artifact exists, so the simulations cannot be in the workflow that
+# builds the artifact. run_arm.sh runs the data workflow and then the simulation one.
+# ==========================================================================
+workflow:
+  name: "mic7876_slice_s1_data"
+  project: "proj_simscience"
+  queue: "all.q"
+  output_directory: /mnt/share/scratch/users/pnast/mic-7876/option4/arms/s1/out-data
+  steps:
+    - name: "check_clean_working_tree"
+      type: python
+      environment: &env /mnt/share/scratch/users/pnast/mic-7876/option4/clones/s1/.venv
+      resources:
+        memory_gb: 1
+        runtime: "00:01:00"
+      args:
+        path: src/vivarium_gates_mncnh/tools/check_working_tree.py
+
+    - name: "hemoglobin_iv_iron_stillbirth"
+      type: python
+      environment: *env
+      resources:
+        memory_gb: 16
+        runtime: "00:30:00"
+      args:
+        path: src/vivarium_gates_mncnh/data/hemoglobin_effects/hgb_birth_effect_generation.py
+
+    - name: "lbwsg_caps_ethiopia"
+      type: python
+      environment: *env
+      resources:
+        memory_gb: 16
+        runtime: "01:00:00"
+      args:
+        path: src/vivarium_gates_mncnh/data/lbwsg_rr_caps/generate_caps.py
+        keyword_args:
+          l: "Ethiopia"
+
+    - name: "lbwsg_pafs"
+      type: python
+      environment: *env
+      resources:
+        memory_gb: 16
+        runtime: "06:00:00"
+        requires_archive_node: True
+      args:
+        path: src/vivarium_gates_mncnh/data/lbwsg_paf/code/run_paf_sim.py
+        keyword_args:
+          l: "Ethiopia"
+          output-dir: /mnt/share/scratch/users/pnast/mic-7876/option4/arms/s1/artifacts
+
+    # The artifact of lbwsg_pafs exists, so make_artifacts asks whether to delete and
+    # rebuild it, and the piped "y" answers yes.
+    - name: "make_artifacts"
+      environment: *env
+      command: 'bash -lc "yes y | make_artifacts -l Ethiopia -o /mnt/share/scratch/users/pnast/mic-7876/option4/arms/s1/artifacts/"'
+      resources:
+        memory_gb: 10
+        runtime: "03:00:00"
+        requires_archive_node: True
