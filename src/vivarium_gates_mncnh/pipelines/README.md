@@ -308,7 +308,9 @@ as an output, also when the notebook fails.
 The outputs of the finished steps stay. A failed simulation step leaves the last
 complete run in place and keeps the partial run beside it. Fix the cause and run again.
 There is no resume in the alpha, so the finished steps run again. Through Jobmon each
-step is tried once unless you pass `-m`.
+step is tried twice by default, whatever made it fail, and dagger's report does not show
+that a step was tried a second time. A second try of a simulation step runs the whole
+simulation again. Pass `-m 1` to stop each step after its first failure.
 
 **Do I need separate artifact and simulation environments?**
 No. This repository has one `.venv`, and every step runs in it. `env=` on a step is for

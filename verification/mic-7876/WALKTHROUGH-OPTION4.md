@@ -290,9 +290,11 @@ For the MNCNH team:
 
 For this verification:
 
-- The dagger pin has moved since the runs, from 663016de1 to 290d51fd7. The newer
-  version tries each bridged step once and runs step commands under `bash` with
-  `pipefail`. The arms were not rerun on it.
+- The dagger pin has moved since the runs, from 663016de1 to e47556826. The newer
+  version runs step commands under `bash` with `pipefail`. It gives each bridged step
+  two Jobmon attempts by default, as 663016de1 did; the pin between them, 290d51fd7,
+  gave one, and with one attempt arm D would have failed at `stillbirth`. The arms were
+  not rerun on the newer version.
 - The cause of the caps difference between S0 and S1 is not established.
 - Not covered: the three hemoglobin per-draw steps, the other two locations, and a run
   at full scale.
