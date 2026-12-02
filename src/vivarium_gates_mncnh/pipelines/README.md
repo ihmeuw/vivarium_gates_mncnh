@@ -152,7 +152,9 @@ dagger run  -c vivarium_gates_mncnh.pipelines.simulation          # run it throu
 - a check that later steps wait for, because they name its output as an input;
 - a loop over locations;
 - an artifact that one step builds and a simulation step then reads;
-- a command step that collects a simulation's results for the next step.
+- python steps: one computes the IV iron stillbirth RRs, and one per simulation collects
+  its results for the next step;
+- a command step that names an input file with a placeholder (`--stillbirth-rrs {rrs}`).
 
 ## Commands
 
@@ -285,8 +287,8 @@ step builds, and `loader.py` still loads every key. A python step returns a Data
 and dagger saves it as a `.parquet` or `.csv` file, not into an artifact.
 
 **How does a value that we compute ourselves get into the artifact?**
-The LBWSG PAFs are this case. A simulation step runs the PAF simulation. A command step
-collects its results into files. A `make_artifacts` step copies the artifact, builds
+The LBWSG PAFs are this case. A simulation step runs the PAF simulation. A python step
+reads its results and returns them, and dagger saves them as files. A `make_artifacts` step copies the artifact, builds
 the two PAF keys again with `-r`, and reads the new files through `--pafs-dir`. The
 loader function for those keys reads files and not GBD, which is one-time setup in
 `loader.py`. `data_generation.py` shows all three steps.

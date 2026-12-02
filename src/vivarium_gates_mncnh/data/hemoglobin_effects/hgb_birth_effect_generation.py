@@ -43,11 +43,14 @@ artifact_directory = (
 # 1. The LBWSG birth exposure in GBD (using GBD 2021 data in artifact 16.3)
 # 2. The hemoglobin risk exposure levels (using GBD 2023 data in artifact 16.3)
 # Therefore, it will need to be re-run if either of these are updated
+GBD_EXPOSURE_ARTIFACT = Path(artifact_directory) / "ethiopia.hdf"
+STILLBIRTH_BOP_RRS_CSV = _DIR / "stillbirth_bop_rrs.csv"
 
 
-def load_bop_rrs(outcome):
-    """Load burden of proof hemoglobin estimates for specified outcome"""
-    rrs = pd.read_csv(_DIR / f"{outcome}_bop_rrs.csv")
+def load_bop_rrs(outcome, path=None):
+    """Load burden of proof hemoglobin estimates for specified outcome, from ``path`` if
+    given and otherwise from the outcome's file beside this module."""
+    rrs = pd.read_csv(_DIR / f"{outcome}_bop_rrs.csv" if path is None else path)
     rrs = rrs.set_index("risk")
     rrs = np.exp(
         rrs
@@ -56,9 +59,9 @@ def load_bop_rrs(outcome):
     return rrs
 
 
-def get_gbd_exposure_levels():
+def get_gbd_exposure_levels(artifact_path=GBD_EXPOSURE_ARTIFACT):
     """Loads the 1,000 exposure estimates used in GBD for the maternal disorders outcomes."""
-    art = Artifact(artifact_directory + "ethiopia.hdf")
+    art = Artifact(str(artifact_path))
     rrs = art.load("risk_factor.hemoglobin.relative_risk").reset_index()
     exposure_levels = rrs.parameter.unique()
     assert (
@@ -493,9 +496,34 @@ def calculate_iv_iron_stillbirth_effects(
     effect on stillbirth. Calculates all draws at once and is not
     sex or age specific. Writes the result to ``output_path``, which defaults to
     the file in the source tree that make_artifacts reads."""
+    effects = iv_iron_stillbirth_rrs(STILLBIRTH_BOP_RRS_CSV, GBD_EXPOSURE_ARTIFACT)
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    effects.to_csv(output_path)
+    return effects
+
+
+def iv_iron_stillbirth_rrs(
+    bop_rrs: str | Path, gbd_exposure_artifact: str | Path
+) -> pd.DataFrame:
+    """Return the relative risk of IV iron on stillbirth by location, exposure and draw.
+
+    This is the calculation of :func:`calculate_iv_iron_stillbirth_effects`, which writes
+    the result to a file; the data generation pipeline calls this function as a python
+    step and saves what it returns.
+
+    Parameters
+    ----------
+    bop_rrs
+        The burden of proof estimates of hemoglobin's effect on stillbirth,
+        ``stillbirth_bop_rrs.csv``.
+    gbd_exposure_artifact
+        An artifact whose ``risk_factor.hemoglobin.relative_risk`` gives the 1,000
+        exposure levels that GBD uses.
+    """
     # takes about 7 minutes to run
-    bop_rrs = load_bop_rrs("stillbirth").sort_values(by="risk")
-    exposure_levels = sorted(get_gbd_exposure_levels())
+    bop_rrs = load_bop_rrs("stillbirth", bop_rrs).sort_values(by="risk")
+    exposure_levels = sorted(get_gbd_exposure_levels(gbd_exposure_artifact))
     rrs = convert_rrs_to_gbd_exposure(bop_rrs, exposure_levels)
     rrs_prepped = rrs.rename(columns={"risk": "exposure"}).set_index("exposure")
     rrs_prepped = (
@@ -515,13 +543,9 @@ def calculate_iv_iron_stillbirth_effects(
         ],
         ignore_index=True,
     )
-    effects = effects.pivot_table(
+    return effects.pivot_table(
         index=["location", "exposure"], values="value", columns="draw"
     ).reset_index()
-    output_path = Path(output_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    effects.to_csv(output_path)
-    return effects
 
 
 if __name__ == "__main__":

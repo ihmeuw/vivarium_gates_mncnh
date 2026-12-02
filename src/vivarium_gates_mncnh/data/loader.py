@@ -1223,7 +1223,9 @@ def load_iv_iron_stillbirth_rr(
     key: str, location: str, years: Optional[Union[int, str, List[int]]] = None
 ) -> pd.DataFrame:
     filepath = paths.IV_IRON_STILLBIRTH_RRS_CSV
-    data = pd.read_csv(filepath).drop("Unnamed: 0", axis=1)
+    # A file written by calculate_iv_iron_stillbirth_effects has its index as the first
+    # column; one saved by the data generation pipeline's python step has none.
+    data = pd.read_csv(filepath).drop(columns="Unnamed: 0", errors="ignore")
     data = data.loc[data["location"] == location.lower()].drop("location", axis=1)
 
     data = _add_hemoglobin_exposure_start_and_end(data)

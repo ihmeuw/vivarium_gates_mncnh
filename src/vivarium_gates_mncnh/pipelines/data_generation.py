@@ -12,8 +12,11 @@ under ``PIPELINE_ROOT/<run name>/``, and nothing is written into the source tree
 - ``paf/`` holds the working artifacts and simulations of the LBWSG PAF chain.
 - ``artifacts/<location>.hdf`` is the product.
 
-The scripts and ``make_artifacts`` take folders, so each command names its folders
-directly. ``inputs`` and ``outputs`` name the files, which gives dagger the order.
+The stillbirth RRs and the collection of each PAF simulation's results are python
+steps: a function returns DataFrames, and dagger saves them at the declared keys. The
+other steps run scripts and ``make_artifacts``. Those take folders, so each command
+names its folders directly, and ``inputs`` and ``outputs`` name the files, which gives
+dagger the order.
 
 Not in this pipeline yet: the three hemoglobin steps that run per draw (birth effects,
 sepsis effects and maternal disorder PAFs). Their scripts write only into the source
@@ -23,22 +26,18 @@ tree, so ``make_artifacts`` reads their committed outputs.
 from vivarium.dagger.frontend import Pipeline
 
 from vivarium_gates_mncnh.constants import data_keys, metadata, paths
+from vivarium_gates_mncnh.data.hemoglobin_effects import hgb_birth_effect_generation
 from vivarium_gates_mncnh.pipelines.simulation import PROJECT
+from vivarium_gates_mncnh.tools import collect_paf_results
 
 GUARD_SCRIPT = paths.BASE_DIR / "tools" / "check_working_tree.py"
-COLLECT_SCRIPT = paths.BASE_DIR / "tools" / "collect_paf_results.py"
-STILLBIRTH_SCRIPT = (
-    paths.REPO_DATA_DIR / "hemoglobin_effects" / "hgb_birth_effect_generation.py"
-)
 CAPS_SCRIPT = paths.REPO_DATA_DIR / "lbwsg_rr_caps" / "generate_caps.py"
 PAF_CODE_DIR = paths.REPO_DATA_DIR / "lbwsg_paf" / "code"
 
 # The files that a LBWSG PAF simulation's results are collected into.
-PAF_FILE = "calculated_lbwsg_paf_on_cause.all_causes.all_cause_mortality_risk.parquet"
-PAF_PRETERM_FILE = (
-    "calculated_lbwsg_paf_on_cause.all_causes.all_cause_mortality_risk_preterm.parquet"
-)
-PRETERM_PREVALENCE_FILE = "calculated_late_neonatal_preterm_prevalence.parquet"
+PAF_FILE = f"{collect_paf_results.PAF_METRIC}.parquet"
+PAF_PRETERM_FILE = f"{collect_paf_results.PAF_PRETERM_METRIC}.parquet"
+PRETERM_PREVALENCE_FILE = f"{collect_paf_results.PRETERM_PREVALENCE_METRIC}.parquet"
 
 # The loader reads two files under /snfs1, which only archive nodes mount.
 ARTIFACT_RESOURCES = {"memory": 10, "runtime": 3 * 3600, "constraints": "archive"}
@@ -49,23 +48,36 @@ PAF_SIMULATION_RESOURCES = {"memory": 4, "runtime": 2 * 3600}
 def pipeline() -> Pipeline:
     """Build the generated inputs and the artifact of every location."""
     p = Pipeline(
-        paths.PIPELINE_ROOT, run_name=paths.MODEL_RESULTS_DIR, resources={"project": PROJECT}
+        paths.PIPELINE_ROOT,
+        run_name=paths.MODEL_RESULTS_DIR,
+        root_inputs={
+            "inputs/stillbirth_bop_rrs.csv": hgb_birth_effect_generation.STILLBIRTH_BOP_RRS_CSV,
+            "inputs/hemoglobin_exposure_artifact.hdf": (
+                hgb_birth_effect_generation.GBD_EXPOSURE_ARTIFACT
+            ),
+        },
+        resources={"project": PROJECT},
     )
     out = p.output_root / p.run_name
     generated = out / "generated"
 
-    # Stop if the source tree has uncommitted changes. The first data steps name this
-    # step's output as an input, so they wait for it.
+    # Stop if the source tree has uncommitted changes. The caps steps name this step's
+    # output as an input, so they wait for it, and every artifact waits for the caps.
     p.add_command_step(
         f"python {GUARD_SCRIPT} && git rev-parse HEAD > {out}/guard/head.txt",
         outputs={"head": "guard/head.txt"},
         name="check_clean_working_tree",
     )
 
-    p.add_command_step(
-        f"python {STILLBIRTH_SCRIPT} -o {generated}/iv_iron_stillbirth_rrs.csv",
-        inputs={"head": "guard/head.txt"},
-        outputs={"rrs": "generated/iv_iron_stillbirth_rrs.csv"},
+    # A python step passes each input to the function as a parameter, so this step does
+    # not wait for the guard; the artifacts that read its output do.
+    p.add_python_step(
+        hgb_birth_effect_generation.iv_iron_stillbirth_rrs,
+        inputs={
+            "bop_rrs": "inputs/stillbirth_bop_rrs.csv",
+            "gbd_exposure_artifact": "inputs/hemoglobin_exposure_artifact.hdf",
+        },
+        outputs="generated/iv_iron_stillbirth_rrs.csv",
         resources={"memory": 16, "runtime": 3600},
         name="stillbirth",
     )
@@ -73,10 +85,8 @@ def pipeline() -> Pipeline:
     for location in metadata.LOCATIONS:
         loc = location.lower()
         make_artifacts = f"make_artifacts -l {location} --yes"
-        caps_and_rrs = (
-            f"--caps-dir {generated}/caps"
-            f" --stillbirth-rrs {generated}/iv_iron_stillbirth_rrs.csv"
-        )
+        # {rrs} is dagger's placeholder for the step's "rrs" input.
+        caps_and_rrs = f"--caps-dir {generated}/caps --stillbirth-rrs {{rrs}}"
 
         p.add_command_step(
             f"python {CAPS_SCRIPT} -l {location} -o {generated}/caps",
@@ -110,9 +120,8 @@ def pipeline() -> Pipeline:
             name=f"paf_enn[{loc}]",
         )
 
-        p.add_command_step(
-            f"python {COLLECT_SCRIPT} {out}/paf/enn_simulation/{loc}"
-            f" 'calculated_lbwsg_paf*' {generated}/pafs_enn/{loc}",
+        p.add_python_step(
+            collect_paf_results.pafs,
             inputs={"run": f"paf/enn_simulation/{loc}"},
             outputs={
                 "paf": f"generated/pafs_enn/{loc}/{PAF_FILE}",
@@ -147,11 +156,8 @@ def pipeline() -> Pipeline:
             name=f"paf_lnn[{loc}]",
         )
 
-        p.add_command_step(
-            f"python {COLLECT_SCRIPT} {out}/paf/lnn_simulation/{loc}"
-            f" 'calculated_lbwsg_paf*' {generated}/pafs/{loc} && "
-            f"python {COLLECT_SCRIPT} {out}/paf/lnn_simulation/{loc}"
-            f" 'calculated_late_neonatal_preterm*' {generated}/preterm/{loc}",
+        p.add_python_step(
+            collect_paf_results.pafs_and_preterm_prevalence,
             inputs={"run": f"paf/lnn_simulation/{loc}"},
             outputs={
                 "paf": f"generated/pafs/{loc}/{PAF_FILE}",
