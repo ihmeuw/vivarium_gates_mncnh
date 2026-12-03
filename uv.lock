@@ -5763,8 +5763,8 @@ wheels = [
 
 [[package]]
 name = "vivarium-dagger"
-version = "0.1.1.dev46+ge47556826"
-source = { git = "https://github.com/ihmeuw/vivarium-suite.git?subdirectory=libs%2Fdagger&rev=e47556826c61688c5827130abd1418fc224606c7#e47556826c61688c5827130abd1418fc224606c7" }
+version = "0.1.1.dev47+ge52f06b92"
+source = { git = "https://github.com/ihmeuw/vivarium-suite.git?subdirectory=libs%2Fdagger&rev=e52f06b92f19dbe4988b32ce1bbc03b7405d089a#e52f06b92f19dbe4988b32ce1bbc03b7405d089a" }
 dependencies = [
     { name = "pytask" },
     { name = "vivarium-build-utils" },
@@ -5938,7 +5938,7 @@ dev = [
     { name = "papermill" },
     { name = "pytest-vivarium", specifier = ">=0.2.0" },
     { name = "vivarium-cluster-tools", extras = ["cluster"], git = "https://github.com/ihmeuw/vivarium-suite.git?subdirectory=libs%2Fcluster-tools&branch=epic%2Fuv-environments" },
-    { name = "vivarium-dagger", extras = ["simulation"], git = "https://github.com/ihmeuw/vivarium-suite.git?subdirectory=libs%2Fdagger&rev=e47556826c61688c5827130abd1418fc224606c7" },
+    { name = "vivarium-dagger", extras = ["simulation"], git = "https://github.com/ihmeuw/vivarium-suite.git?subdirectory=libs%2Fdagger&rev=e52f06b92f19dbe4988b32ce1bbc03b7405d089a" },
     { name = "vivarium-dependencies", extras = ["interactive"] },
     { name = "vivarium-dependencies", extras = ["lint"] },
     { name = "vivarium-dependencies", extras = ["pytest"] },

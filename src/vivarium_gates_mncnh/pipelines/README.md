@@ -15,8 +15,8 @@ in about three minutes. Run it on a cluster node, from the repository root, with
 `.venv` activated:
 
 ```
-dagger show -c vivarium_gates_mncnh.pipelines.example.pipeline          # look
-dagger run  -c vivarium_gates_mncnh.pipelines.example.pipeline --local  # run
+dagger inspect steps -c vivarium_gates_mncnh.pipelines.example.pipeline   # look
+dagger run -c vivarium_gates_mncnh.pipelines.example.pipeline --local     # run
 ```
 
 It records the code version, runs four small simulations of a toy model, sums the
@@ -143,7 +143,7 @@ arrives there as a variable.
 | `pipelines/data_generation.py` | The generated inputs and one artifact per location. This is `artifact_workflow.yaml` as a pipeline. |
 
 ```
-dagger show -c vivarium_gates_mncnh.pipelines.data_generation     # what each step reads, writes and runs
+dagger inspect steps -c vivarium_gates_mncnh.pipelines.data_generation     # what each step reads, writes and runs
 dagger run  -c vivarium_gates_mncnh.pipelines.simulation          # run it through Jobmon
 ```
 
@@ -160,9 +160,9 @@ dagger run  -c vivarium_gates_mncnh.pipelines.simulation          # run it throu
 
 | Command | What it does |
 | --- | --- |
-| `dagger show -c FILE` | Prints every step with its inputs, outputs and command. Nothing runs. |
-| `dagger graph -c FILE graph.md` | Draws the steps and the files between them. |
-| `dagger preview -c FILE` | Lists the steps that would run. |
+| `dagger inspect steps -c FILE` | Prints every step with its inputs, outputs and command. Nothing runs. |
+| `dagger inspect graph -c FILE graph.md` | Draws the steps and the files between them. |
+| `dagger inspect plan -c FILE` | Lists the steps that would run. |
 | `dagger run -c FILE` | Runs every step as a Jobmon task on the cluster. |
 | `dagger run -c FILE --local` | Runs every step as a process in the current session or allocation. |
 | `dagger run -c FILE --until STEP` | Runs only `STEP` and the steps it depends on. |
@@ -201,7 +201,7 @@ A step that reads `/snfs1` needs an archive node: `resources={"constraints": "ar
 | Output locations | Each script decides. Several write into the source tree. | Every output is under the output root. |
 | An artifact built in the workflow | The simulation needs a second YAML file, because the artifact must exist when the workflow starts. | One pipeline. The simulation step names the build's output. |
 | Per-location steps | One block of YAML per location. | A `for` loop. |
-| Looking before running | Read the YAML. | `dagger show`, `dagger graph`, `dagger preview`. |
+| Looking before running | Read the YAML. | `dagger inspect steps`, `dagger inspect graph`, `dagger inspect plan`. |
 | Running part of it | Edit the YAML. | `--until STEP`. |
 | Running the steps without Jobmon | Not available. | `--local`. A simulation step still uses Jobmon inside psimulate. |
 | Environments | `environment:` per step. | The pipeline's own. `env=` on a step that needs another. |
@@ -222,7 +222,7 @@ Both forms run with the same `dagger run -c` command, and a YAML file still work
 6. If a script writes into the source tree, give it an output option, so that the step
    can declare what it writes. `make_artifacts --caps-dir` in this repository is an
    example.
-7. Check with `dagger show`. Try it with `dagger run --local --until <a small step>`.
+7. Check with `dagger inspect steps`. Try it with `dagger run --local --until <a small step>`.
    Then run it through Jobmon.
 
 ## Limits of the alpha
@@ -260,11 +260,11 @@ the alpha that also runs the earlier steps again.
 today. There is no option to skip a step.
 
 **Is there a dry run?**
-`dagger preview` lists the steps that would run and why. `dagger show` prints what each
+`dagger inspect plan` lists the steps that would run and why. `dagger inspect steps` prints what each
 step reads, writes and runs. Neither runs anything.
 
 **Can I see the dependency graph?**
-`dagger graph -c FILE graph.md` writes the steps and the files between them as a Mermaid
+`dagger inspect graph -c FILE graph.md` writes the steps and the files between them as a Mermaid
 diagram, which GitHub and VS Code draw. It is a file that you write again after a
 change. It is not an interactive view and it does not reload itself.
 
@@ -326,7 +326,7 @@ one step, as the hemoglobin scripts do with `parallel_runner.py`. Those three st
 not in `data_generation.py` yet, because they write only into the source tree.
 
 **Does dagger record which data and code a result came from?**
-Partly. Every output of a run is under that run's folder, `dagger show` lists what each
+Partly. Every output of a run is under that run's folder, `dagger inspect steps` lists what each
 step read and wrote, and the first step of `data_generation.py` writes the commit to
 `guard/head.txt`. dagger does not version data. A file that a step reads from outside
 the pipeline is recorded by its path only.

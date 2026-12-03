@@ -86,10 +86,11 @@ vivarium-cluster-tools = { git = "https://github.com/ihmeuw/vivarium-suite.git",
 vivarium-psimulate = { git = "https://github.com/ihmeuw/vivarium-suite.git", subdirectory = "libs/psimulate", branch = "epic/uv-environments" }
 # MIC-7876: dagger from epic/dagger-docs, which has the Python pipeline API that the
 # MNCNH pipeline definitions use. The rev is the epic's head after vivarium-suite PR
-# #523. It includes #514, which lets a simulation or notebook step leave out env, and
-# #520, which gives a step run through Jobmon two attempts by default.
+# #526, which groups the plan, steps and graph commands under `dagger inspect`. It
+# includes #514, which lets a simulation or notebook step leave out env, and #520,
+# which gives a step run through Jobmon two attempts by default.
 # cluster-tools and psimulate stay on the uv epic, which this environment needs.
-vivarium-dagger = { git = "https://github.com/ihmeuw/vivarium-suite.git", subdirectory = "libs/dagger", rev = "e47556826c61688c5827130abd1418fc224606c7" }
+vivarium-dagger = { git = "https://github.com/ihmeuw/vivarium-suite.git", subdirectory = "libs/dagger", rev = "e52f06b92f19dbe4988b32ce1bbc03b7405d089a" }
 
 [tool.setuptools.packages.find]
 where = ["src"]

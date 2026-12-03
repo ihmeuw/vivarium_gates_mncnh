@@ -108,7 +108,7 @@ d | d-local)
     ARTIFACT=$ROOT/artifact/ethiopia.hdf
     # Every output that dagger resolves for the definition is under the arm's root.
     mkdir -p "$A"
-    outside=$(dagger show -c "${RUN[3]}" | grep -E "^ +output " | grep -v " at $ROOT/" || true)
+    outside=$(dagger inspect steps -c "${RUN[3]}" | grep -E "^ +output " | grep -v " at $ROOT/" || true)
     ;;
 esac
 if [ -n "$outside" ]; then
