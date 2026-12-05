@@ -18,7 +18,12 @@ from vivarium_gates_mncnh.compare import (
     compare_notebooks,
     compare_results,
 )
-from vivarium_gates_mncnh.compare.utilities import check_equality
+from vivarium_gates_mncnh.compare.utilities import (
+    InvalidLabelsError,
+    check_equality,
+    compare_items,
+    in_label_order,
+)
 
 
 def shard(measure: str, draw: int, value: float = 0.1) -> pd.DataFrame:
@@ -518,3 +523,504 @@ def test_artifact_must_be_a_file(tmp_path: Path) -> None:
     reference = write_artifact(tmp_path / "reference.hdf", artifact_data())
     with pytest.raises(ComparisonError, match="candidate artifact is not a file"):
         compare_artifacts(reference, tmp_path)
+
+
+# MIC-7830: row, column, and index level order
+
+
+def labelled_frame() -> pd.DataFrame:
+    """A frame with a two-level index and two data columns, already in label order."""
+    return pd.DataFrame(
+        {
+            "age": [0, 0, 1, 1],
+            "sex": ["Female", "Male", "Female", "Male"],
+            "draw_0": [0.1, 0.2, 0.3, 0.4],
+            "draw_1": [1.1, 1.2, 1.3, 1.4],
+        }
+    ).set_index(["age", "sex"])
+
+
+def in_other_order(frame: pd.DataFrame) -> pd.DataFrame:
+    """The same frame with its index levels, rows, and columns reversed."""
+    if isinstance(frame.index, pd.MultiIndex):
+        frame = frame.reorder_levels(list(frame.index.names)[::-1])
+    return frame.iloc[::-1, ::-1]
+
+
+def shard_in_other_order(frame: pd.DataFrame) -> pd.DataFrame:
+    """The same shard with its rows and columns reversed and the RangeIndex renumbered."""
+    return frame.iloc[::-1, ::-1].reset_index(drop=True)
+
+
+SHARD_ROW_COLUMNS = ["measure", "child_sex", "input_draw"]
+
+
+def test_in_label_order_other_order_comes_out_the_same() -> None:
+    """Frames that differ only in row, column, and index level order come out equal."""
+    frame = labelled_frame()
+    result = in_label_order(in_other_order(frame), row_columns=[])
+    assert list(result.index.names) == ["age", "sex"]
+    assert list(result.columns) == ["draw_0", "draw_1"]
+    assert check_equality(result, frame)
+
+    frame = shard("deaths", 0)
+    result = in_label_order(shard_in_other_order(frame), row_columns=SHARD_ROW_COLUMNS)
+    assert list(result.columns) == sorted(frame.columns)
+    assert check_equality(result, in_label_order(frame, row_columns=SHARD_ROW_COLUMNS))
+
+
+def test_in_label_order_keeps_values_dtypes_and_index_names() -> None:
+    """Sorting changes no value, no dtype, and no index name."""
+    frame = pd.DataFrame(
+        {
+            "year": np.array([2024, 2023], dtype="int32"),
+            "sex": ["Male", "Female"],
+            "rate": np.array([0.3, 0.1], dtype="float32"),
+            "count": np.array([3, 1], dtype="int16"),
+        }
+    ).set_index(["year", "sex"])
+    expected = pd.DataFrame(
+        {
+            "sex": ["Female", "Male"],
+            "year": np.array([2023, 2024], dtype="int32"),
+            "count": np.array([1, 3], dtype="int16"),
+            "rate": np.array([0.1, 0.3], dtype="float32"),
+        }
+    ).set_index(["sex", "year"])
+    result = in_label_order(frame, row_columns=[])
+    assert list(result.index.names) == ["sex", "year"]
+    assert result.dtypes.to_dict() == frame.dtypes.to_dict()
+    for name in ["sex", "year"]:
+        assert (
+            result.index.get_level_values(name).dtype
+            == frame.index.get_level_values(name).dtype
+        )
+    assert check_equality(result, expected)
+
+    frame = shard_in_other_order(shard("deaths", 0))
+    result = in_label_order(frame, row_columns=SHARD_ROW_COLUMNS)
+    assert result.dtypes.to_dict() == frame.dtypes.to_dict()
+    assert result.index.names == [None]
+    assert result["value"].tolist() == [0.1, 0.1 * 3]
+
+
+@pytest.mark.parametrize(
+    "index",
+    [
+        pytest.param(pd.RangeIndex(2), id="from_zero"),
+        pytest.param(pd.RangeIndex(1, -1, -1), id="reversed"),
+        pytest.param(pd.RangeIndex(10, 12), id="from_ten"),
+    ],
+)
+def test_in_label_order_renumbers_unnamed_range_index(index: pd.RangeIndex) -> None:
+    """An unnamed RangeIndex is not a row label and is numbered from 0 after the sort."""
+    frame = pd.DataFrame({"sex": ["Male", "Female"], "value": [0.3, 0.1]}, index=index)
+    result = in_label_order(frame, row_columns=["sex"])
+    expected = pd.DataFrame({"sex": ["Female", "Male"], "value": [0.1, 0.3]})
+    assert isinstance(result.index, pd.RangeIndex)
+    assert list(result.index) == [0, 1]
+    assert check_equality(result, expected)
+
+
+def test_in_label_order_keeps_named_index_as_row_labels() -> None:
+    """A named or non-range index stays and is used as row labels with the row columns."""
+    # A named RangeIndex is a row label, so its values are kept and sorted.
+    frame = pd.DataFrame({"value": [0.3, 0.1]}, index=pd.RangeIndex(1, -1, -1, name="row"))
+    result = in_label_order(frame, row_columns=[])
+    assert result.index.name == "row"
+    assert list(result.index) == [0, 1]
+    assert result["value"].tolist() == [0.1, 0.3]
+
+    # An unnamed index that is not a RangeIndex is a row label too, and is not renumbered.
+    for labels, expected in [(["b", "a"], ["a", "b"]), ([5, 3], [3, 5])]:
+        frame = pd.DataFrame({"value": [0.3, 0.1]}, index=pd.Index(labels))
+        result = in_label_order(frame, row_columns=[])
+        assert list(result.index) == expected
+        assert result["value"].tolist() == [0.1, 0.3]
+
+    # The index and the row columns identify a row together.
+    frame = pd.DataFrame(
+        {"age": [1, 0, 1, 0], "value": [0.4, 0.3, 0.2, 0.1]},
+        index=pd.Index(["Male", "Male", "Female", "Female"], name="sex"),
+    )
+    other = frame.iloc[[1, 2, 0, 3]]
+    result = in_label_order(frame, row_columns=["age"])
+    assert result.index.name == "sex"
+    assert sorted(zip(result.index, result["age"], result["value"])) == sorted(
+        zip(frame.index, frame["age"], frame["value"])
+    )
+    assert check_equality(in_label_order(other, row_columns=["age"]), result)
+
+
+def test_in_label_order_sorts_unordered_categorical_by_value() -> None:
+    """Unordered categoricals whose categories are listed in another order come out equal."""
+    reference = pd.DataFrame(
+        {
+            "sex": pd.Categorical(["Female", "Male"], categories=["Female", "Male"]),
+            "value": [0.1, 0.3],
+        }
+    )
+    candidate = pd.DataFrame(
+        {
+            "sex": pd.Categorical(["Male", "Female"], categories=["Male", "Female"]),
+            "value": [0.3, 0.1],
+        }
+    )
+    assert check_equality(
+        in_label_order(reference, row_columns=["sex"]),
+        in_label_order(candidate, row_columns=["sex"]),
+    )
+    assert check_equality(
+        in_label_order(reference.set_index("sex"), row_columns=[]),
+        in_label_order(candidate.set_index("sex"), row_columns=[]),
+    )
+
+
+def test_in_label_order_ordered_categorical_with_other_category_order_differs() -> None:
+    """Ordered categoricals whose categories are listed in another order still differ."""
+    reference = pd.DataFrame(
+        {
+            "sex": pd.Categorical(
+                ["Female", "Male"], categories=["Female", "Male"], ordered=True
+            ),
+            "value": [0.1, 0.3],
+        }
+    )
+    candidate = pd.DataFrame(
+        {
+            "sex": pd.Categorical(
+                ["Male", "Female"], categories=["Male", "Female"], ordered=True
+            ),
+            "value": [0.3, 0.1],
+        }
+    )
+    assert not check_equality(
+        in_label_order(reference, row_columns=["sex"]),
+        in_label_order(candidate, row_columns=["sex"]),
+    )
+
+
+def test_in_label_order_nan_row_label_sorts_last() -> None:
+    """A row with NaN in a label sorts last, so the same rows in another order come out equal."""
+    frame = pd.DataFrame({"age": [0.0, 1.0, np.nan], "value": [0.1, 0.2, 0.3]})
+    other = frame.iloc[[2, 0, 1]].reset_index(drop=True)
+    assert check_equality(in_label_order(other, row_columns=["age"]), frame)
+
+    indexed = frame.set_index("age")
+    assert check_equality(in_label_order(indexed.iloc[[2, 0, 1]], row_columns=[]), indexed)
+
+
+def test_in_label_order_without_row_labels_keeps_row_order() -> None:
+    """A frame with an unnamed RangeIndex and no row columns keeps its row order."""
+    frame = pd.DataFrame({"b": [0.3, 0.1], "a": [2, 1]})
+    result = in_label_order(frame, row_columns=[])
+    assert check_equality(result, pd.DataFrame({"a": [2, 1], "b": [0.3, 0.1]}))
+
+    reversed_rows = frame.iloc[::-1].reset_index(drop=True)
+    assert not check_equality(in_label_order(reversed_rows, row_columns=[]), result)
+
+
+def test_in_label_order_sorts_repeated_row_labels_by_data() -> None:
+    """Rows with the same labels are also sorted by their other columns."""
+    frame = pd.DataFrame(
+        {"draw_0": [0.1, 0.1, 0.2, 0.3], "draw_1": [1.0, 2.0, 0.5, 0.0]},
+        index=pd.Index(["Female", "Female", "Female", "Male"], name="sex"),
+    )
+    other = frame.iloc[[3, 1, 2, 0]]
+    assert check_equality(in_label_order(other, row_columns=[]), frame)
+
+    flat = frame.reset_index()[["draw_0", "draw_1", "sex"]]
+    other = flat.iloc[[3, 1, 2, 0]].reset_index(drop=True)
+    assert check_equality(in_label_order(other, row_columns=["sex"]), flat)
+
+
+def test_in_label_order_nan_in_string_labels_is_valid() -> None:
+    """A string label with NaN does not raise, sorts last, and other row orders come out equal."""
+    frame = pd.DataFrame({"sex": ["Female", "Male", np.nan], "value": [0.1, 0.2, 0.3]})
+    other = frame.iloc[[2, 1, 0]].reset_index(drop=True)
+    result = in_label_order(other, row_columns=["sex"])
+    assert result["sex"].iloc[:2].tolist() == ["Female", "Male"]
+    assert pd.isna(result["sex"].iloc[2])
+    assert check_equality(result, frame)
+
+    indexed = frame.set_index("sex")
+    result = in_label_order(indexed.iloc[[2, 1, 0]], row_columns=[])
+    assert list(result.index[:2]) == ["Female", "Male"]
+    assert pd.isna(result.index[2])
+    assert check_equality(result, indexed)
+
+
+@pytest.mark.parametrize(
+    "names",
+    [pytest.param([None, None], id="all_unnamed"), pytest.param(["x", "x"], id="repeated")],
+)
+def test_in_label_order_keeps_level_order_without_distinct_names(names: list[Any]) -> None:
+    """A multi-level index with all levels unnamed, or a repeated level name, keeps its level order."""
+    frame = pd.DataFrame(
+        {"draw_0": [0.1, 0.3]},
+        index=pd.MultiIndex.from_arrays([["Female", "Male"], [2024, 2023]], names=names),
+    )
+    result = in_label_order(frame.iloc[::-1], row_columns=[])
+    assert list(result.index.names) == names
+    assert check_equality(result, frame)
+
+    swapped = frame.swaplevel(0, 1)
+    assert not check_equality(in_label_order(swapped, row_columns=[]), result)
+
+
+def test_in_label_order_mixed_named_and_unnamed_levels_is_invalid() -> None:
+    """A multi-level index that mixes named and unnamed levels raises InvalidLabelsError."""
+    frame = pd.DataFrame(
+        {"draw_0": [0.1, 0.3]},
+        index=pd.MultiIndex.from_arrays(
+            [["Female", "Male"], [2023, 2023]], names=["sex", None]
+        ),
+    )
+    with pytest.raises(InvalidLabelsError):
+        in_label_order(frame, row_columns=[])
+
+
+@pytest.mark.parametrize(
+    "frame, row_columns",
+    [
+        pytest.param(
+            pd.DataFrame(
+                {"value": [0.1, 0.3]}, index=pd.Index(["a", 1], dtype=object, name="key")
+            ),
+            [],
+            id="index",
+        ),
+        pytest.param(
+            pd.DataFrame(
+                {"value": [0.1, 0.3]},
+                index=pd.MultiIndex.from_arrays(
+                    [["a", 1], [2023, 2023]], names=["key", "year"]
+                ),
+            ),
+            [],
+            id="index_level",
+        ),
+        pytest.param(
+            pd.DataFrame({"key": pd.Series(["a", 1], dtype=object), "value": [0.1, 0.3]}),
+            ["key"],
+            id="row_column",
+        ),
+        pytest.param(
+            pd.DataFrame([[0.1, 0.3]], columns=pd.Index(["a", 1], dtype=object)),
+            [],
+            id="columns",
+        ),
+    ],
+)
+def test_in_label_order_mixed_type_labels_is_invalid(
+    frame: pd.DataFrame, row_columns: list[str]
+) -> None:
+    """Labels of mixed types in an index level, a row column, or the columns raise InvalidLabelsError."""
+    with pytest.raises(InvalidLabelsError):
+        in_label_order(frame, row_columns=row_columns)
+
+
+@pytest.mark.parametrize(
+    "frame, row_columns",
+    [
+        pytest.param(
+            pd.DataFrame(
+                {"data": pd.Series(["x", 1], dtype=object, index=["a", "a"])},
+            ).rename_axis("key"),
+            [],
+            id="tied_index",
+        ),
+        pytest.param(
+            pd.DataFrame({"key": ["a", "a"], "data": pd.Series(["x", 1], dtype=object)}),
+            ["key"],
+            id="tied_row_column",
+        ),
+    ],
+)
+def test_in_label_order_unorderable_tied_data_is_invalid(
+    frame: pd.DataFrame, row_columns: list[str]
+) -> None:
+    """Tied rows whose data cannot be ordered raise InvalidLabelsError."""
+    with pytest.raises(InvalidLabelsError):
+        in_label_order(frame, row_columns=row_columns)
+
+
+def test_in_label_order_unique_labels_do_not_sort_data() -> None:
+    """With unique labels, a data column of mixed types does not make the frame invalid."""
+    data = pd.Series(["x", 1], dtype=object)
+
+    frame = pd.DataFrame({"data": data.set_axis(pd.Index(["b", "a"], name="key"))})
+    result = in_label_order(frame, row_columns=[])
+    assert list(result.index) == ["a", "b"]
+    assert result["data"].tolist() == [1, "x"]
+
+    frame = pd.DataFrame({"key": ["b", "a"], "data": data})
+    result = in_label_order(frame, row_columns=["key"])
+    assert result["key"].tolist() == ["a", "b"]
+    assert result["data"].tolist() == [1, "x"]
+
+    frame = pd.DataFrame([["x", 1]], columns=["b", "a"])
+    result = in_label_order(frame, row_columns=[])
+    assert list(result.columns) == ["a", "b"]
+    assert result.iloc[0].tolist() == [1, "x"]
+
+
+def test_comparison_with_invalid_item_is_not_equal() -> None:
+    """Comparison.equal is false when invalid holds an item."""
+    assert Comparison().equal
+    assert not Comparison(invalid=["population.structure"]).equal
+
+
+def test_compare_items_reports_invalid_item_and_compares_the_rest() -> None:
+    """An item whose load raises InvalidLabelsError on either side goes in invalid, and the others are compared."""
+
+    def load(source: Any, item: str) -> Any:
+        if source == "unorderable":
+            raise InvalidLabelsError(item)
+        if source == "unreadable":
+            raise ValueError("not readable")
+        return source
+
+    reference = {
+        "a_same": 1,
+        "b_reference_invalid": "unorderable",
+        "c_candidate_invalid": 3,
+        "d_both_invalid": "unorderable",
+        "e_different": 5,
+    }
+    candidate = {
+        "a_same": 1,
+        "b_reference_invalid": 2,
+        "c_candidate_invalid": "unorderable",
+        "d_both_invalid": "unorderable",
+        "e_different": 6,
+    }
+    assert compare_items(reference, candidate, load) == Comparison(
+        different=["e_different"],
+        invalid=["b_reference_invalid", "c_candidate_invalid", "d_both_invalid"],
+    )
+
+    # Other read errors still stop the comparison.
+    with pytest.raises(ComparisonError, match="e_different"):
+        compare_items(reference, {**candidate, "e_different": "unreadable"}, load)
+
+
+def artifact_data_with_draws() -> dict[str, Any]:
+    """Artifact keys whose frame has two draw columns, so column order can change."""
+    data = artifact_data()
+    data["population.structure"] = data["population.structure"].assign(draw_1=[0.2, 0.4])
+    return data
+
+
+def test_artifacts_same_data_in_other_order(tmp_path: Path) -> None:
+    """Fixture A: an artifact frame with rows, columns, and index levels in another order is not reported."""
+    data = artifact_data_with_draws()
+    reference = write_artifact(tmp_path / "reference.hdf", data)
+    key = "population.structure"
+    candidate = write_artifact_other_layout(
+        tmp_path / "candidate.hdf", {**data, key: in_other_order(data[key])}
+    )
+    assert compare_artifacts(reference, candidate) == Comparison()
+
+
+def test_artifacts_one_value_differs_in_other_order(tmp_path: Path) -> None:
+    """Fixture B: fixture A with one value changed by one unit in the last place is reported as different."""
+    data = artifact_data_with_draws()
+    reference = write_artifact(tmp_path / "reference.hdf", data)
+    key = "population.structure"
+    changed = data[key].copy()
+    changed.loc[("Female", 2023), "draw_0"] = np.nextafter(0.1, 1.0)
+    candidate = write_artifact_other_layout(
+        tmp_path / "candidate.hdf", {**data, key: in_other_order(changed)}
+    )
+    assert compare_artifacts(reference, candidate) == Comparison(different=[key])
+
+
+def test_artifacts_values_swapped_between_labels_in_other_order(tmp_path: Path) -> None:
+    """Values swapped between two row labels, in another order, are reported as different."""
+    data = artifact_data_with_draws()
+    reference = write_artifact(tmp_path / "reference.hdf", data)
+    key = "population.structure"
+    swapped = data[key].assign(draw_0=data[key]["draw_0"].to_numpy()[::-1])
+    candidate = write_artifact_other_layout(
+        tmp_path / "candidate.hdf", {**data, key: in_other_order(swapped)}
+    )
+    assert compare_artifacts(reference, candidate) == Comparison(different=[key])
+
+
+def test_artifacts_renamed_index_level_in_other_order_differs(tmp_path: Path) -> None:
+    """A renamed index level is still reported as different after reordering."""
+    data = artifact_data_with_draws()
+    reference = write_artifact(tmp_path / "reference.hdf", data)
+    key = "population.structure"
+    renamed = data[key].rename_axis(["sex", "year"])
+    candidate = write_artifact_other_layout(
+        tmp_path / "candidate.hdf", {**data, key: in_other_order(renamed)}
+    )
+    assert compare_artifacts(reference, candidate) == Comparison(different=[key])
+
+
+def test_artifacts_repeated_labels_in_other_order_are_equal(tmp_path: Path) -> None:
+    """An artifact frame with repeated row labels compares equal when only the order differs."""
+    frame = pd.DataFrame(
+        {
+            "sex": ["Female", "Female", "Male"],
+            "year_start": [2023, 2023, 2023],
+            "draw_0": [0.1, 0.2, 0.3],
+        }
+    ).set_index(["sex", "year_start"])
+    key = "population.structure"
+    reference = write_artifact(tmp_path / "reference.hdf", {**artifact_data(), key: frame})
+    candidate = write_artifact_other_layout(
+        tmp_path / "candidate.hdf", {**artifact_data(), key: in_other_order(frame)}
+    )
+    assert compare_artifacts(reference, candidate) == Comparison()
+
+
+def test_artifacts_list_order_still_counts(tmp_path: Path) -> None:
+    """A list value with the same items in another order is reported as different."""
+    data = artifact_data()
+    reference = write_artifact(tmp_path / "reference.hdf", data)
+    key = "population.demographic_dimensions"
+    candidate = write_artifact_other_layout(
+        tmp_path / "candidate.hdf", {**data, key: data[key][::-1]}
+    )
+    assert compare_artifacts(reference, candidate) == Comparison(different=[key])
+
+
+def test_artifacts_invalid_key_is_reported(tmp_path: Path) -> None:
+    """A key whose frame has labels that cannot be put in order is reported in invalid, and other keys are compared."""
+    data = artifact_data()
+    reference = write_artifact(tmp_path / "reference.hdf", data)
+    candidate_data = {
+        **data,
+        "population.structure": data["population.structure"].rename_axis(["sex", None]),
+        "population.demographic_dimensions": ["sex", "year_end"],
+    }
+    candidate = write_artifact_other_layout(tmp_path / "candidate.hdf", candidate_data)
+    assert compare_artifacts(reference, candidate) == Comparison(
+        different=["population.demographic_dimensions"],
+        invalid=["population.structure"],
+    )
+
+
+def test_in_label_order_tied_rows_ignore_column_order() -> None:
+    """Rows with repeated labels come out in the same order when the columns are stored in another order."""
+    # Sorting tied rows by draw_0 first gives rows [0, 1]; by draw_1 first gives [1, 0].
+    indexed = pd.DataFrame(
+        {"draw_0": [1.0, 2.0], "draw_1": [2.0, 1.0]}, index=pd.Index(["a", "a"])
+    )
+    swapped = indexed[["draw_1", "draw_0"]]
+    assert check_equality(
+        in_label_order(swapped, row_columns=[]), in_label_order(indexed, row_columns=[])
+    )
+
+    # Sorting tied rows by value first gives rows [0, 1]; by extra first gives [1, 0].
+    flat = pd.DataFrame(
+        {"measure": ["deaths", "deaths"], "value": [0.1, 0.3], "extra": [5, 4]}
+    )
+    reordered = flat[["extra", "value", "measure"]]
+    assert check_equality(
+        in_label_order(reordered, row_columns=["measure"]),
+        in_label_order(flat, row_columns=["measure"]),
+    )

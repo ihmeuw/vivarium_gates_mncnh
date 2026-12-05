@@ -1,7 +1,9 @@
 """Compare two artifact files key by key."""
 
 from pathlib import Path
+from typing import Any
 
+import pandas as pd
 from vivarium.artifact import Artifact, ArtifactException
 
 from vivarium_gates_mncnh.compare.utilities import (
@@ -9,6 +11,7 @@ from vivarium_gates_mncnh.compare.utilities import (
     Comparison,
     ComparisonError,
     compare_items,
+    in_label_order,
     reraise_read_errors,
 )
 
@@ -25,6 +28,12 @@ def compare_artifacts(reference: Path, candidate: Path) -> Comparison:
     were written, are ignored. The ``metadata.keyspace`` key is not compared,
     because the key set already covers it.
 
+    The row, column, and index level order of a frame is ignored: rows are
+    matched by their index labels and columns by their labels. A key whose
+    frame has labels that cannot be put in order is reported in
+    ``Comparison.invalid``. The order inside other values, such as lists, still
+    counts.
+
     Raises
     ------
     ComparisonError
@@ -33,8 +42,26 @@ def compare_artifacts(reference: Path, candidate: Path) -> Comparison:
     return compare_items(
         reference=_open_artifact(reference, "reference"),
         candidate=_open_artifact(candidate, "candidate"),
-        load=lambda artifact, key: artifact.load(key),
+        load=_load_key,
     )
+
+
+def _load_key(artifact: Artifact, key: str) -> Any:
+    """Load one key's data from ``artifact``, with a frame in a fixed order.
+
+    A frame is passed through ``in_label_order`` with no row columns, so its
+    index identifies its rows. Any other value is returned as ``Artifact.load``
+    returns it.
+
+    Raises
+    ------
+    InvalidLabelsError
+        If the key's frame has labels that cannot be put in order.
+    """
+    data = artifact.load(key)
+    if isinstance(data, pd.DataFrame):
+        return in_label_order(data, row_columns=[])
+    return data
 
 
 def _open_artifact(path: Path, side: str) -> dict[str, Artifact]:
