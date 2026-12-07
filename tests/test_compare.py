@@ -20,11 +20,24 @@ from vivarium_gates_mncnh.compare import (
 )
 from vivarium_gates_mncnh.compare.results import _load_shard
 from vivarium_gates_mncnh.compare.utilities import (
+    DEFAULT_RTOL,
     InvalidLabelsError,
+    Tolerance,
     check_equality,
     compare_items,
     in_label_order,
+    within_tolerance,
 )
+
+
+def above_tolerance(value: float) -> float:
+    """``value`` moved by 1e-9 relative, which is above the default tolerance."""
+    return value * (1 + 1e-9)
+
+
+def below_tolerance(value: float) -> float:
+    """``value`` moved by one unit in the last place, which is below the default tolerance."""
+    return float(np.nextafter(value, np.inf))
 
 
 def shard(measure: str, draw: int, value: float = 0.1) -> pd.DataFrame:
@@ -455,7 +468,7 @@ def test_artifacts_same_data_with_other_layout(tmp_path: Path) -> None:
 def test_artifacts_one_value_differs_with_other_layout(tmp_path: Path) -> None:
     reference = write_artifact(tmp_path / "reference.hdf", artifact_data())
     data = artifact_data()
-    data["population.structure"].iloc[0, 0] = np.nextafter(0.1, 1.0)
+    data["population.structure"].iloc[0, 0] = above_tolerance(0.1)
     candidate = write_artifact_other_layout(tmp_path / "candidate.hdf", data)
     assert compare_artifacts(reference, candidate) == Comparison(
         different=["population.structure"]
@@ -927,12 +940,12 @@ def test_artifacts_same_data_in_other_order(tmp_path: Path) -> None:
 
 
 def test_artifacts_one_value_differs_in_other_order(tmp_path: Path) -> None:
-    """Fixture B: fixture A with one value changed by one unit in the last place is reported as different."""
+    """Fixture B: fixture A with one value changed above the tolerance is reported as different."""
     data = artifact_data_with_draws()
     reference = write_artifact(tmp_path / "reference.hdf", data)
     key = "population.structure"
     changed = data[key].copy()
-    changed.loc[("Female", 2023), "draw_0"] = np.nextafter(0.1, 1.0)
+    changed.loc[("Female", 2023), "draw_0"] = above_tolerance(0.1)
     candidate = write_artifact_other_layout(
         tmp_path / "candidate.hdf", {**data, key: in_other_order(changed)}
     )
@@ -1149,3 +1162,195 @@ def test_in_label_order_tied_rows_ignore_column_order() -> None:
         in_label_order(reordered, row_columns=["measure"]),
         in_label_order(flat, row_columns=["measure"]),
     )
+
+
+# MIC-7831: values within a tolerance
+
+
+@pytest.mark.parametrize(
+    "reference, candidate, tolerance, expected",
+    [
+        pytest.param(0.1, 0.1, Tolerance(), True, id="exact_equal"),
+        pytest.param(0.1, below_tolerance(0.1), Tolerance(), False, id="exact_one_ulp"),
+        pytest.param(1.0, 1.0 + 1e-13, Tolerance(rtol=1e-12), True, id="below_rtol"),
+        pytest.param(1.0, 1.0 + 1e-11, Tolerance(rtol=1e-12), False, id="above_rtol"),
+        pytest.param(0.0, 1e-13, Tolerance(rtol=1e-12), False, id="zero_needs_atol"),
+        pytest.param(0.0, 1e-13, Tolerance(atol=1e-12), True, id="below_atol"),
+        pytest.param(0.0, 1e-11, Tolerance(atol=1e-12), False, id="above_atol"),
+        pytest.param(np.nan, np.nan, Tolerance(), True, id="nan_equals_nan"),
+        pytest.param(np.nan, 0.0, Tolerance(rtol=1.0), False, id="nan_versus_number"),
+        pytest.param(np.inf, np.inf, Tolerance(), True, id="same_infinity"),
+        pytest.param(np.inf, -np.inf, Tolerance(rtol=1.0), False, id="other_infinity"),
+        pytest.param([0.1, 0.2], [0.1, 0.2, 0.3], Tolerance(rtol=1.0), False, id="shape"),
+    ],
+)
+def test_within_tolerance(
+    reference: Any, candidate: Any, tolerance: Tolerance, expected: bool
+) -> None:
+    """A candidate value is equal when |c - r| <= atol + rtol * |r|, NaN equals NaN, and shapes must match."""
+    assert within_tolerance(reference, candidate, tolerance) is expected
+
+
+def test_within_tolerance_scale_is_the_reference_value() -> None:
+    """The reference value sets the scale of the relative tolerance."""
+    tolerance = Tolerance(rtol=0.5)
+    assert within_tolerance(2.0, 1.0, tolerance)
+    assert not within_tolerance(1.0, 2.0, tolerance)
+
+
+@pytest.mark.parametrize("rtol, atol", [(-1e-12, 0.0), (0.0, -1.0), (np.nan, 0.0)])
+def test_tolerance_must_not_be_negative(rtol: float, atol: float) -> None:
+    with pytest.raises(ValueError, match="rtol and atol must be zero or more"):
+        Tolerance(rtol=rtol, atol=atol)
+
+
+TOLERANCE = Tolerance(rtol=DEFAULT_RTOL)
+
+
+@pytest.mark.parametrize(
+    "change, expected",
+    [
+        pytest.param(lambda f: f, True, id="identical"),
+        pytest.param(
+            lambda f: f.assign(draw_0=[below_tolerance(0.1), 0.2, 0.3, 0.4]),
+            True,
+            id="float_below_tolerance",
+        ),
+        pytest.param(
+            lambda f: f.assign(draw_0=[above_tolerance(0.1), 0.2, 0.3, 0.4]),
+            False,
+            id="float_above_tolerance",
+        ),
+        pytest.param(
+            lambda f: f.assign(draw_0=[np.nan, 0.2, 0.3, 0.4]), False, id="number_to_nan"
+        ),
+        pytest.param(
+            lambda f: f.astype({"draw_0": "float32"}), False, id="float64_to_float32"
+        ),
+        pytest.param(lambda f: f.assign(count=[1, 2, 3, 5]), False, id="int_column_exact"),
+        pytest.param(
+            lambda f: f.rename(index={0.5: below_tolerance(0.5)}, level="age"),
+            False,
+            id="float_label_exact",
+        ),
+        pytest.param(lambda f: f.rename_axis(["age", "sex_id"]), False, id="index_renamed"),
+        pytest.param(lambda f: f.iloc[:3], False, id="row_removed"),
+        pytest.param(lambda f: f.drop(columns="draw_0"), False, id="float_column_removed"),
+    ],
+)
+def test_frame_within_tolerance(change: Any, expected: bool) -> None:
+    """Float columns are equal within the tolerance. Labels, index names, dtypes, and other columns are exact."""
+    frame = pd.DataFrame(
+        {
+            "age": [0.5, 0.5, 1.5, 1.5],
+            "sex": ["Female", "Male", "Female", "Male"],
+            "draw_0": [0.1, 0.2, 0.3, 0.4],
+            "count": [1, 2, 3, 4],
+        }
+    ).set_index(["age", "sex"])
+    assert check_equality(frame, change(frame.copy()), TOLERANCE) is expected
+
+
+def test_frame_tolerance_applies_only_to_its_columns() -> None:
+    """With columns set, a float column outside them must be exactly equal."""
+    frame = pd.DataFrame({"age_start": [0.5, 1.5], "value": [0.1, 0.3]})
+    tolerance = Tolerance(rtol=DEFAULT_RTOL, columns=("value",))
+    value_moved = frame.assign(value=[below_tolerance(0.1), 0.3])
+    age_moved = frame.assign(age_start=[below_tolerance(0.5), 1.5])
+    assert check_equality(frame, value_moved, tolerance)
+    assert not check_equality(frame, age_moved, tolerance)
+    assert check_equality(frame, age_moved, TOLERANCE)
+
+
+def test_series_within_tolerance() -> None:
+    """A float series is equal within the tolerance, and its name and index still count."""
+    series = pd.Series([0.1, 0.3], index=pd.Index(["a", "b"], name="key"), name="value")
+    moved = series.copy()
+    moved.iloc[0] = below_tolerance(0.1)
+    assert check_equality(series, moved, TOLERANCE)
+    assert not check_equality(series, moved)
+    assert not check_equality(series, moved.rename("count"), TOLERANCE)
+    assert not check_equality(series, moved.rename_axis("other"), TOLERANCE)
+
+
+@pytest.mark.parametrize(
+    "reference, candidate, expected",
+    [
+        pytest.param(0.1, below_tolerance(0.1), True, id="float"),
+        pytest.param(0.1, above_tolerance(0.1), False, id="float_above"),
+        pytest.param(np.float64(0.1), np.float64(below_tolerance(0.1)), True, id="np_float"),
+        pytest.param([0.1, "a"], [below_tolerance(0.1), "a"], True, id="list"),
+        pytest.param([0.1, "a"], [0.1, "b"], False, id="list_string_exact"),
+        pytest.param([0.1], (0.1,), False, id="list_versus_tuple"),
+        pytest.param(
+            {"yld_only": False, "age_start": 7.0},
+            {"yld_only": False, "age_start": below_tolerance(7.0)},
+            True,
+            id="dict",
+        ),
+        pytest.param({"a": 0.1}, {"b": 0.1}, False, id="dict_keys"),
+        pytest.param({"a": [0.1]}, {"a": [below_tolerance(0.1)]}, True, id="nested"),
+        pytest.param({"a": 7}, {"a": 7.0}, True, id="int_and_float_as_before"),
+        pytest.param({"a": 7}, {"a": 8}, False, id="int_exact"),
+    ],
+)
+def test_values_within_tolerance(reference: Any, candidate: Any, expected: bool) -> None:
+    """Floats, also inside lists, tuples, and dicts, are equal within the tolerance. Other values use ==."""
+    assert check_equality(reference, candidate, TOLERANCE) is expected
+
+
+def test_compare_items_passes_the_tolerance() -> None:
+    reference, candidate = {"a": 0.1}, {"a": below_tolerance(0.1)}
+    assert compare_items(reference, candidate, lambda value, _: value) == Comparison(
+        different=["a"]
+    )
+    assert compare_items(reference, candidate, lambda value, _: value, TOLERANCE).equal
+
+
+def artifact_data_moved(move: Any) -> dict[str, Any]:
+    """Artifact keys with every float value moved by ``move``, and labels unchanged."""
+    data = artifact_data_with_draws()
+    key = "population.structure"
+    data[key] = data[key].map(move)
+    restrictions = data["cause.maternal_disorders.restrictions"]
+    restrictions["age_start"] = move(restrictions["age_start"])
+    return data
+
+
+def test_artifacts_values_below_tolerance(tmp_path: Path) -> None:
+    """Fixture A3-A: every float value moved by one unit in the last place, in another order, is not reported."""
+    reference = write_artifact(tmp_path / "reference.hdf", artifact_data_with_draws())
+    data = artifact_data_moved(below_tolerance)
+    key = "population.structure"
+    candidate = write_artifact_other_layout(
+        tmp_path / "candidate.hdf", {**data, key: in_other_order(data[key])}
+    )
+    assert compare_artifacts(reference, candidate) == Comparison()
+    assert compare_artifacts(reference, candidate, rtol=0) == Comparison(
+        different=["cause.maternal_disorders.restrictions", key]
+    )
+
+
+def test_artifacts_one_value_above_tolerance(tmp_path: Path) -> None:
+    """Fixture A3-B: fixture A3-A with one value moved above the tolerance is reported as different."""
+    reference = write_artifact(tmp_path / "reference.hdf", artifact_data_with_draws())
+    data = artifact_data_moved(below_tolerance)
+    key = "population.structure"
+    data[key].loc[("Female", 2023), "draw_0"] = above_tolerance(0.1)
+    candidate = write_artifact_other_layout(
+        tmp_path / "candidate.hdf", {**data, key: in_other_order(data[key])}
+    )
+    assert compare_artifacts(reference, candidate) == Comparison(different=[key])
+
+
+def test_artifacts_tolerance_arguments(tmp_path: Path) -> None:
+    """rtol and atol set the tolerance of compare_artifacts."""
+    reference = write_artifact(tmp_path / "reference.hdf", artifact_data_with_draws())
+    candidate = write_artifact(
+        tmp_path / "candidate.hdf", artifact_data_moved(above_tolerance)
+    )
+    assert not compare_artifacts(reference, candidate).equal
+    assert compare_artifacts(reference, candidate, rtol=1e-8).equal
+    assert compare_artifacts(reference, candidate, rtol=0, atol=1e-8).equal
+    with pytest.raises(ValueError, match="rtol and atol"):
+        compare_artifacts(reference, candidate, rtol=-1.0)

@@ -7,9 +7,12 @@ import pandas as pd
 from vivarium.artifact import Artifact, ArtifactException
 
 from vivarium_gates_mncnh.compare.utilities import (
+    DEFAULT_ATOL,
+    DEFAULT_RTOL,
     READ_ERRORS,
     Comparison,
     ComparisonError,
+    Tolerance,
     compare_items,
     in_label_order,
     reraise_read_errors,
@@ -19,14 +22,23 @@ KEYSPACE_KEY = "metadata.keyspace"
 """The artifact key that lists the other keys. The key set already covers it."""
 
 
-def compare_artifacts(reference: Path, candidate: Path) -> Comparison:
+def compare_artifacts(
+    reference: Path,
+    candidate: Path,
+    rtol: float = DEFAULT_RTOL,
+    atol: float = DEFAULT_ATOL,
+) -> Comparison:
     """Compare the keys in two artifact files. The file names can differ.
 
     Both artifacts are read with vivarium's ``Artifact``, as a simulation reads
-    them. The key sets must be equal, and each key's data must be exactly
-    equal. Differences in the HDF file itself, such as the order in which keys
-    were written, are ignored. The ``metadata.keyspace`` key is not compared,
-    because the key set already covers it.
+    them. The key sets must be equal, and each key's data must be equal. Float
+    values, in frame columns and inside other values such as dicts, must be
+    equal within ``rtol`` and ``atol`` (see ``within_tolerance``). Everything
+    else must be exactly equal, including labels, dtypes, and index names. Pass
+    ``rtol=0`` and ``atol=0`` for exact equality. Differences in the HDF file
+    itself, such as the order in which keys were written, are ignored. The
+    ``metadata.keyspace`` key is not compared, because the key set already
+    covers it.
 
     The row, column, and index level order of a frame is ignored: rows are
     matched by their index labels and columns by their labels. A key whose
@@ -34,15 +46,23 @@ def compare_artifacts(reference: Path, candidate: Path) -> Comparison:
     ``Comparison.invalid``. The order inside other values, such as lists, still
     counts.
 
+    When a frame repeats row labels, the tied rows are paired by their data in
+    sorted order. If the frame has more than one data column, a change within
+    the tolerance can pair tied rows differently, and the key is then reported
+    as different.
+
     Raises
     ------
     ComparisonError
         If either path is not an artifact file with keys, or a key cannot be read.
+    ValueError
+        If ``rtol`` or ``atol`` is less than zero.
     """
     return compare_items(
         reference=_open_artifact(reference, "reference"),
         candidate=_open_artifact(candidate, "candidate"),
         load=_load_key,
+        tolerance=Tolerance(rtol=rtol, atol=atol),
     )
 
 
