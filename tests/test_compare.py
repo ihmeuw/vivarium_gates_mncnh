@@ -18,6 +18,7 @@ from vivarium_gates_mncnh.compare import (
     compare_notebooks,
     compare_results,
 )
+from vivarium_gates_mncnh.compare.notebooks import _split_numbers
 from vivarium_gates_mncnh.compare.results import _load_shard
 from vivarium_gates_mncnh.compare.utilities import (
     DEFAULT_RTOL,
@@ -1419,3 +1420,149 @@ def test_results_tolerance_arguments(reference: Path, tmp_path: Path) -> None:
     assert compare_results(reference, candidate, rtol=0, atol=1e-8).equal
     with pytest.raises(ValueError, match="rtol and atol"):
         compare_results(reference, candidate, atol=-1.0)
+
+
+@pytest.mark.parametrize(
+    "text, parts",
+    [
+        ("no numbers\n", ["no numbers\n"]),
+        ("mean 0.25 of 4", ["mean ", 0.25, " of 4"]),
+        ("0.1", ["", 0.1, ""]),
+        ("x=-.5, y=1e-16, z=2.5E+03", ["x=", -0.5, ", y=", 1e-16, ", z=", 2500.0, ""]),
+        ("count 42 in 2026-12-07", ["count 42 in 2026-12-07"]),
+        ("ends with 3.", ["ends with 3."]),
+        ("1.5-2.5", ["", 1.5, "", -2.5, ""]),
+        (["a 0.1\n", "b\n"], [["a ", 0.1, "\n"], ["b\n"]]),
+    ],
+)
+def test_split_numbers(text: Any, parts: Any) -> None:
+    """Numbers with a decimal point or an exponent are split out as floats. Integers stay text."""
+    assert _split_numbers(text) == parts
+
+
+def text_cell(stdout: str, table: str, count: int) -> dict[str, Any]:
+    """A code cell that prints a line and displays a table, as text and HTML."""
+    return {
+        "cell_type": "code",
+        "execution_count": count,
+        "id": f"t{count}",
+        "metadata": {},
+        "source": "print(ratio)\ntable\n",
+        "outputs": [
+            {"name": "stdout", "output_type": "stream", "text": [stdout, "done\n"]},
+            {
+                "output_type": "execute_result",
+                "execution_count": count,
+                "data": {"text/plain": table, "text/html": f"<td>{table}</td>"},
+                "metadata": {},
+            },
+        ],
+    }
+
+
+def text_notebook(
+    ratio: str = "0.3", rate: str = "0.012", count: str = "42"
+) -> dict[str, Any]:
+    return notebook(
+        [
+            text_cell(f"acmrisk ratio {ratio}\n", f"live_birth  {rate}  n={count}", 1),
+            *notebook_cells(),
+        ]
+    )
+
+
+TEXT_NOTEBOOK = "results/executed/text.ipynb"
+
+
+@pytest.fixture
+def text_reference(tmp_path: Path) -> Path:
+    return write_notebooks(
+        tmp_path / "reference", {**NOTEBOOKS, TEXT_NOTEBOOK: text_notebook()}
+    )
+
+
+def test_notebooks_numbers_below_tolerance(text_reference: Path, tmp_path: Path) -> None:
+    """Fixture N4-A: numbers in text outputs moved by rounding, as a sum in another order moves them, are not reported."""
+    moved = text_notebook(ratio=repr(0.1 + 0.2), rate=repr(below_tolerance(0.012)))
+    candidate = write_notebooks(tmp_path / "candidate", {**NOTEBOOKS, TEXT_NOTEBOOK: moved})
+    assert compare_notebooks(text_reference, candidate) == Comparison()
+    assert compare_notebooks(text_reference, candidate, rtol=0) == Comparison(
+        different=[TEXT_NOTEBOOK]
+    )
+
+
+def test_notebooks_one_number_above_tolerance(text_reference: Path, tmp_path: Path) -> None:
+    """Fixture N4-B: fixture N4-A with one number moved above the tolerance is reported as different."""
+    moved = text_notebook(ratio=repr(0.1 + 0.2), rate=repr(above_tolerance(0.012)))
+    candidate = write_notebooks(tmp_path / "candidate", {**NOTEBOOKS, TEXT_NOTEBOOK: moved})
+    assert compare_notebooks(text_reference, candidate) == Comparison(
+        different=[TEXT_NOTEBOOK]
+    )
+
+
+@pytest.mark.parametrize(
+    "candidate_notebook, expected_equal",
+    [
+        pytest.param(text_notebook(rate="0.01200"), True, id="trailing_zeros"),
+        pytest.param(text_notebook(count="43"), False, id="integer_exact"),
+        pytest.param(text_notebook(count="42.0"), False, id="integer_to_float"),
+        pytest.param(text_notebook(ratio="0.3 (rounded)"), False, id="text_exact"),
+    ],
+)
+def test_notebooks_text_around_numbers(
+    text_reference: Path, tmp_path: Path, candidate_notebook: Any, expected_equal: bool
+) -> None:
+    """Only the value of a float number is compared. Integers and the other text are exact."""
+    candidate = write_notebooks(
+        tmp_path / "candidate", {**NOTEBOOKS, TEXT_NOTEBOOK: candidate_notebook}
+    )
+    assert compare_notebooks(text_reference, candidate).equal is expected_equal
+
+
+def notebook_with_numbers_outside_text() -> dict[str, Any]:
+    """A notebook with float numbers in a source, an image, and an error output."""
+    nb = json.loads(json.dumps(NOTEBOOKS["results/executed/maternal.ipynb"]))
+    nb["cells"][1]["outputs"][1]["data"]["image/png"] = "iVBORw0.1KGgo="
+    nb["cells"][2]["outputs"] = [
+        {"output_type": "error", "ename": "AssertionError", "evalue": "ratio 1.02"}
+    ]
+    return nb
+
+
+def change_source_number(nb: dict[str, Any]) -> None:
+    nb["cells"][1]["source"] = f"deaths = {below_tolerance(1.5)!r}\nprint(deaths)\n"
+
+
+def change_image_number(nb: dict[str, Any]) -> None:
+    nb["cells"][1]["outputs"][1]["data"]["image/png"] = "iVBORw0.10KGgo="
+
+
+def change_error_number(nb: dict[str, Any]) -> None:
+    nb["cells"][2]["outputs"][0]["evalue"] = f"ratio {below_tolerance(1.02)!r}"
+
+
+@pytest.mark.parametrize(
+    "change", [change_source_number, change_image_number, change_error_number]
+)
+def test_notebooks_numbers_outside_text_outputs_are_exact(
+    tmp_path: Path, change: Any
+) -> None:
+    """A number moved within the tolerance in a source, an image, or an error is reported."""
+    name = "results/executed/maternal.ipynb"
+    reference_nb = notebook_with_numbers_outside_text()
+    candidate_nb = notebook_with_numbers_outside_text()
+    change(candidate_nb)
+    reference = write_notebooks(tmp_path / "reference", {**NOTEBOOKS, name: reference_nb})
+    candidate = write_notebooks(tmp_path / "candidate", {**NOTEBOOKS, name: candidate_nb})
+    assert compare_notebooks(reference, candidate) == Comparison(different=[name])
+
+
+def test_notebooks_tolerance_arguments(text_reference: Path, tmp_path: Path) -> None:
+    """rtol and atol set the tolerance of compare_notebooks."""
+    moved = text_notebook(rate=repr(above_tolerance(0.012)))
+    candidate = write_notebooks(tmp_path / "candidate", {**NOTEBOOKS, TEXT_NOTEBOOK: moved})
+    assert not compare_notebooks(text_reference, candidate).equal
+    assert compare_notebooks(text_reference, candidate, rtol=1e-8).equal
+    assert compare_notebooks(text_reference, candidate, rtol=0, atol=1e-8).equal
+    with pytest.raises(ValueError, match="rtol and atol"):
+        compare_notebooks(text_reference, candidate, rtol=-1.0)
