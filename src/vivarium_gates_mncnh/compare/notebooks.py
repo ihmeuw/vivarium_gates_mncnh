@@ -10,6 +10,7 @@ from vivarium_gates_mncnh.compare.utilities import (
     DEFAULT_RTOL,
     Comparison,
     Tolerance,
+    WrittenNumber,
     compare_items,
     find_files,
 )
@@ -38,10 +39,10 @@ def compare_notebooks(
     In text outputs, which are stream text and every ``text/*`` output such as
     ``text/plain`` and ``text/html``, each number that ``FLOAT_PATTERN`` matches
     must be equal within ``rtol`` and ``atol`` (see ``within_tolerance``). The
-    rest of the text must be exactly equal. Only the value of such a number is
-    compared, so ``0.012`` and ``0.01200`` are equal. Pass ``rtol=0`` and
-    ``atol=0`` to compare those numbers by value with no tolerance. Images,
-    sources, and error outputs are compared exactly.
+    rest of the text must be exactly equal. The same value written another way,
+    such as ``0.012`` and ``0.01200``, is a change in formatting, so it is not
+    equal (see ``WrittenNumber``). Pass ``rtol=0`` and ``atol=0`` for exact
+    equality. Images, sources, and error outputs are compared exactly.
 
     Raises
     ------
@@ -92,9 +93,9 @@ def _output_content(output: dict[str, Any]) -> dict[str, Any]:
 
 
 def _split_numbers(text: str | list[str]) -> Any:
-    """Split each float number out of ``text``, so that it is compared as a float.
+    """Split each float number out of ``text`` as a ``WrittenNumber``.
 
-    ``"mean 0.25 of 4"`` becomes ``["mean ", 0.25, " of 4"]``. The parts of text
+    ``"mean 0.25 of 4"`` becomes ``["mean ", WrittenNumber("0.25"), " of 4"]``. The parts of text
     between the numbers are kept, also when they are empty. A notebook can store
     text as a list of lines, so a list is split line by line.
     """
@@ -102,10 +103,10 @@ def _split_numbers(text: str | list[str]) -> Any:
         return [_split_numbers(line) for line in text]
     if not isinstance(text, str):
         return text
-    parts: list[str | float] = []
+    parts: list[str | WrittenNumber] = []
     position = 0
     for match in FLOAT_PATTERN.finditer(text):
-        parts += [text[position : match.start()], float(match.group())]
+        parts += [text[position : match.start()], WrittenNumber(match.group())]
         position = match.end()
     parts.append(text[position:])
     return parts

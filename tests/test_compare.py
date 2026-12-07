@@ -24,6 +24,7 @@ from vivarium_gates_mncnh.compare.utilities import (
     DEFAULT_RTOL,
     InvalidLabelsError,
     Tolerance,
+    WrittenNumber,
     check_equality,
     compare_items,
     in_label_order,
@@ -1422,6 +1423,12 @@ def test_results_tolerance_arguments(reference: Path, tmp_path: Path) -> None:
         compare_results(reference, candidate, atol=-1.0)
 
 
+def floats_in(parts: Any) -> list[float]:
+    if isinstance(parts, list):
+        return [number for part in parts for number in floats_in(part)]
+    return [parts] if isinstance(parts, float) else []
+
+
 @pytest.mark.parametrize(
     "text, parts",
     [
@@ -1436,8 +1443,10 @@ def test_results_tolerance_arguments(reference: Path, tmp_path: Path) -> None:
     ],
 )
 def test_split_numbers(text: Any, parts: Any) -> None:
-    """Numbers with a decimal point or an exponent are split out as floats. Integers stay text."""
-    assert _split_numbers(text) == parts
+    """Numbers with a decimal point or an exponent are split out with their text. Integers stay text."""
+    split = _split_numbers(text)
+    assert split == parts
+    assert all(isinstance(number, WrittenNumber) for number in floats_in(split))
 
 
 def text_cell(stdout: str, table: str, count: int) -> dict[str, Any]:
@@ -1503,7 +1512,8 @@ def test_notebooks_one_number_above_tolerance(text_reference: Path, tmp_path: Pa
 @pytest.mark.parametrize(
     "candidate_notebook, expected_equal",
     [
-        pytest.param(text_notebook(rate="0.01200"), True, id="trailing_zeros"),
+        pytest.param(text_notebook(rate="0.01200"), False, id="same_value_other_format"),
+        pytest.param(text_notebook(rate="1.2e-02"), False, id="same_value_exponent"),
         pytest.param(text_notebook(count="43"), False, id="integer_exact"),
         pytest.param(text_notebook(count="42.0"), False, id="integer_to_float"),
         pytest.param(text_notebook(ratio="0.3 (rounded)"), False, id="text_exact"),
@@ -1512,7 +1522,7 @@ def test_notebooks_one_number_above_tolerance(text_reference: Path, tmp_path: Pa
 def test_notebooks_text_around_numbers(
     text_reference: Path, tmp_path: Path, candidate_notebook: Any, expected_equal: bool
 ) -> None:
-    """Only the value of a float number is compared. Integers and the other text are exact."""
+    """The same value written another way, integers, and the other text are still compared exactly."""
     candidate = write_notebooks(
         tmp_path / "candidate", {**NOTEBOOKS, TEXT_NOTEBOOK: candidate_notebook}
     )
@@ -1566,3 +1576,21 @@ def test_notebooks_tolerance_arguments(text_reference: Path, tmp_path: Path) -> 
     assert compare_notebooks(text_reference, candidate, rtol=0, atol=1e-8).equal
     with pytest.raises(ValueError, match="rtol and atol"):
         compare_notebooks(text_reference, candidate, rtol=-1.0)
+
+
+@pytest.mark.parametrize(
+    "reference, candidate, expected",
+    [
+        pytest.param("0.3", "0.3", True, id="same_text"),
+        pytest.param("0.3", repr(0.1 + 0.2), True, id="value_within_tolerance"),
+        pytest.param("0.3", "0.3000001", False, id="value_above_tolerance"),
+        pytest.param("0.012", "0.01200", False, id="same_value_other_text"),
+        pytest.param("-0.0", "0.0", False, id="signed_zero"),
+    ],
+)
+def test_written_numbers(reference: str, candidate: str, expected: bool) -> None:
+    """Written numbers are equal by value within the tolerance, but the same value written another way is not."""
+    assert (
+        check_equality([WrittenNumber(reference)], [WrittenNumber(candidate)], TOLERANCE)
+        is expected
+    )

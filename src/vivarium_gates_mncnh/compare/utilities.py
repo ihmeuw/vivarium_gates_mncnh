@@ -102,6 +102,25 @@ EXACT = Tolerance()
 """Exact equality: float values must be equal."""
 
 
+class WrittenNumber(float):
+    """A float read from text, which keeps the text it was written in.
+
+    ``check_equality`` compares two of them by their values within the
+    tolerance, but the same value written another way, such as ``0.012`` and
+    ``0.01200``, is not equal. That is a change in formatting, not in value.
+    """
+
+    text: str
+
+    def __new__(cls, text: str) -> "WrittenNumber":
+        number = super().__new__(cls, text)
+        number.text = text
+        return number
+
+    def __repr__(self) -> str:
+        return f"WrittenNumber({self.text!r})"
+
+
 @contextmanager
 def reraise_read_errors(
     read_target: str, errors: tuple[type[Exception], ...] = READ_ERRORS
@@ -202,7 +221,8 @@ def check_equality(reference: Any, candidate: Any, tolerance: Tolerance = EXACT)
     as equal.
 
     Other values are compared with ``==``, except that floats, also inside lists,
-    tuples, and dicts, are compared with ``within_tolerance``.
+    tuples, and dicts, are compared with ``within_tolerance``. Two
+    ``WrittenNumber`` values with the same value must also have the same text.
     """
     if type(reference) is not type(candidate):
         return False
@@ -255,6 +275,10 @@ def _values_equal(reference: Any, candidate: Any, tolerance: Tolerance) -> bool:
 
     Floats inside lists, tuples, and dicts are also compared with it.
     """
+    if isinstance(reference, WrittenNumber) and isinstance(candidate, WrittenNumber):
+        if float(reference) == float(candidate):
+            return reference.text == candidate.text
+        return within_tolerance(reference, candidate, tolerance)
     if isinstance(reference, (float, np.floating)) and isinstance(
         candidate, (float, np.floating)
     ):
