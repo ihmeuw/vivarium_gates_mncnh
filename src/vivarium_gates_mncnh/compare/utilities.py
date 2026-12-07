@@ -205,7 +205,8 @@ def _in_level_order(frame: pd.DataFrame) -> pd.DataFrame:
     named = [name is not None for name in names]
     if any(named) and not all(named):
         raise InvalidLabelsError(f"index mixes named and unnamed levels: {names}")
-    if not all(named) or len(set(names)) < len(names):
+    if len(set(names)) < len(names):
+        # All levels unnamed (every name is None) or a repeated name.
         return frame
     try:
         order = sorted(names)
