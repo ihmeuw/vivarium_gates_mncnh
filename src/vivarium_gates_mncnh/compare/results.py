@@ -38,8 +38,9 @@ def compare_results(
     how results are read for analysis. The ``value`` column must be equal within
     ``rtol`` and ``atol`` (see ``within_tolerance``). Every other column must be
     exactly equal, and so must the labels, dtypes, and index names. Pass
-    ``rtol=0`` and ``atol=0`` for exact equality. Differences that ``pd.read_parquet`` does not show, such as compression, row
-    groups, or string width, are ignored.
+    ``rtol=0`` and ``atol=0`` for exact equality. Differences that
+    ``pd.read_parquet`` does not show, such as compression, row groups, or
+    string width, are ignored.
 
     The row and column order of a shard is ignored: rows are matched by every
     column except ``value``, and columns by their labels. The dtypes of all

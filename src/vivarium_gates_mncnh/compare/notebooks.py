@@ -95,9 +95,9 @@ def _output_content(output: dict[str, Any]) -> dict[str, Any]:
 def _split_numbers(text: str | list[str]) -> Any:
     """Split each float number out of ``text`` as a ``WrittenNumber``.
 
-    ``"mean 0.25 of 4"`` becomes ``["mean ", WrittenNumber("0.25"), " of 4"]``. The parts of text
-    between the numbers are kept, also when they are empty. A notebook can store
-    text as a list of lines, so a list is split line by line.
+    ``"mean 0.25 of 4"`` becomes ``["mean ", WrittenNumber("0.25"), " of 4"]``.
+    The parts of text between the numbers are kept, also when they are empty. A
+    notebook can store text as a list of lines, so a list is split line by line.
     """
     if isinstance(text, list):
         return [_split_numbers(line) for line in text]
