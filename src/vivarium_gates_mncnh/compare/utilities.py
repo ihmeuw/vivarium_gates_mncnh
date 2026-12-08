@@ -25,6 +25,15 @@ not HDF. ``Artifact`` raises a ``TypeError`` for an HDF file that pandas wrote.
 
 Source = TypeVar("Source")
 
+DEFAULT_RTOL = 1e-12
+"""The default relative tolerance of the compare functions.
+
+A package update can change float results by rounding. PR #411 found changes of
+about 1e-16 relative in real results."""
+
+DEFAULT_ATOL = 0.0
+"""The default absolute tolerance of the compare functions."""
+
 
 class ComparisonError(Exception):
     """The inputs cannot be compared.
@@ -69,6 +78,49 @@ class Comparison:
         )
 
 
+@dataclass(frozen=True)
+class Tolerance:
+    """How far a float value can move from its reference value and still be equal.
+
+    See ``within_tolerance``. The default is exact equality.
+    """
+
+    rtol: float = 0.0
+    atol: float = 0.0
+    columns: tuple[Any, ...] | None = None
+    """The frame columns that the tolerance applies to. ``None`` means every
+    float column. The other columns of a frame must be exactly equal."""
+
+    def __post_init__(self) -> None:
+        if not (self.rtol >= 0 and self.atol >= 0):
+            raise ValueError(
+                f"rtol and atol must be zero or more, not rtol={self.rtol}, atol={self.atol}"
+            )
+
+
+EXACT = Tolerance()
+"""Exact equality: float values must be equal."""
+
+
+class WrittenNumber(float):
+    """A float read from text, which keeps the text it was written in.
+
+    ``check_equality`` compares two of them by their values within the
+    tolerance, but the same value written another way, such as ``0.012`` and
+    ``0.01200``, is not equal. That is a change in formatting, not in value.
+    """
+
+    text: str
+
+    def __new__(cls, text: str) -> "WrittenNumber":
+        number = super().__new__(cls, text)
+        number.text = text
+        return number
+
+    def __repr__(self) -> str:
+        return f"WrittenNumber({self.text!r})"
+
+
 @contextmanager
 def reraise_read_errors(
     read_target: str, errors: tuple[type[Exception], ...] = READ_ERRORS
@@ -84,6 +136,7 @@ def compare_items(
     reference: Mapping[str, Source],
     candidate: Mapping[str, Source],
     load: Callable[[Source, str], Any],
+    tolerance: Tolerance = EXACT,
 ) -> Comparison:
     """Compare two sets of items, and each item on both sides with ``check_equality``.
 
@@ -116,7 +169,7 @@ def compare_items(
             except InvalidLabelsError:
                 comparison.invalid.append(item)
                 continue
-            if not check_equality(reference_data, candidate_data):
+            if not check_equality(reference_data, candidate_data, tolerance):
                 comparison.different.append(item)
     return comparison
 
@@ -138,20 +191,106 @@ def find_files(path: Path, side: str, pattern: str) -> dict[str, Path]:
     return files
 
 
-def check_equality(reference: Any, candidate: Any) -> bool:
-    """Whether two values are exactly equal.
+def within_tolerance(reference: Any, candidate: Any, tolerance: Tolerance) -> bool:
+    """Whether two floats, or two float arrays of one shape, are equal within ``tolerance``.
 
-    Frames and series are compared with ``equals``. Their data must be exactly
-    equal and have the same dtypes, and NaN in the same place counts as equal.
-    Index and column labels are compared by value only, so their dtypes are
-    ignored. Index names and series names must also be equal.
+    This is the one tolerance rule that every output type uses. A candidate
+    value ``c`` is equal to its reference value ``r`` when
+    ``|c - r| <= atol + rtol * |r|``, as in ``numpy.isclose``. The reference
+    value sets the scale, so the rule is not symmetric. NaN is equal to NaN, and
+    an infinity is equal only to the same infinity. With the default
+    ``Tolerance``, values must be exactly equal.
+    """
+    reference, candidate = np.asarray(reference), np.asarray(candidate)
+    if reference.shape != candidate.shape:
+        return False
+    close = np.isclose(
+        candidate, reference, rtol=tolerance.rtol, atol=tolerance.atol, equal_nan=True
+    )
+    return bool(close.all())
+
+
+def check_equality(reference: Any, candidate: Any, tolerance: Tolerance = EXACT) -> bool:
+    """Whether two values are equal, with float values equal within ``tolerance``.
+
+    Frames and series must have the same labels, index names, and dtypes. Index
+    and column labels are compared by value only, so their dtypes are ignored.
+    Series names must also be equal. The float columns that ``tolerance``
+    applies to are compared with ``within_tolerance``. The other columns must be
+    exactly equal, as ``equals`` checks them, and NaN in the same place counts
+    as equal.
+
+    Other values are compared with ``==``, except that floats, also inside lists,
+    tuples, and dicts, are compared with ``within_tolerance``. Two
+    ``WrittenNumber`` values with the same value must also have the same text.
     """
     if type(reference) is not type(candidate):
         return False
-    if isinstance(reference, pd.Series) and reference.name != candidate.name:
-        return False
-    if isinstance(reference, (pd.DataFrame, pd.Series)):
-        return reference.index.names == candidate.index.names and reference.equals(candidate)
+    if isinstance(reference, pd.Series):
+        return (
+            reference.name == candidate.name
+            and reference.index.names == candidate.index.names
+            and _frames_equal(reference.to_frame(), candidate.to_frame(), tolerance)
+        )
+    if isinstance(reference, pd.DataFrame):
+        return reference.index.names == candidate.index.names and _frames_equal(
+            reference, candidate, tolerance
+        )
+    return _values_equal(reference, candidate, tolerance)
+
+
+def _frames_equal(
+    reference: pd.DataFrame, candidate: pd.DataFrame, tolerance: Tolerance
+) -> bool:
+    """Whether two frames are equal, with the float columns of ``tolerance`` within it.
+
+    Index names are not checked here.
+    """
+    close = [
+        position
+        for position, (column, dtype) in enumerate(reference.dtypes.items())
+        if isinstance(dtype, np.dtype)
+        and dtype.kind == "f"
+        and (tolerance.columns is None or column in tolerance.columns)
+    ]
+    exact = [position for position in range(reference.shape[1]) if position not in close]
+    # equals also compares the index, even when no column is exact.
+    return (
+        reference.columns.equals(candidate.columns)
+        and reference.iloc[:, exact].equals(candidate.iloc[:, exact])
+        and all(
+            reference.dtypes.iloc[position] == candidate.dtypes.iloc[position]
+            and within_tolerance(
+                reference.iloc[:, position].to_numpy(),
+                candidate.iloc[:, position].to_numpy(),
+                tolerance,
+            )
+            for position in close
+        )
+    )
+
+
+def _values_equal(reference: Any, candidate: Any, tolerance: Tolerance) -> bool:
+    """Compare two values with ``==``, but compare floats with ``within_tolerance``.
+
+    Floats inside lists, tuples, and dicts are also compared with it.
+    """
+    if isinstance(reference, WrittenNumber) and isinstance(candidate, WrittenNumber):
+        if float(reference) == float(candidate):
+            return reference.text == candidate.text
+        return within_tolerance(reference, candidate, tolerance)
+    if isinstance(reference, (float, np.floating)) and isinstance(
+        candidate, (float, np.floating)
+    ):
+        return within_tolerance(reference, candidate, tolerance)
+    if isinstance(reference, (list, tuple)) and type(reference) is type(candidate):
+        return len(reference) == len(candidate) and all(
+            _values_equal(r, c, tolerance) for r, c in zip(reference, candidate)
+        )
+    if isinstance(reference, dict) and isinstance(candidate, dict):
+        return reference.keys() == candidate.keys() and all(
+            _values_equal(reference[key], candidate[key], tolerance) for key in reference
+        )
     return bool(reference == candidate)
 
 
