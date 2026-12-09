@@ -5,7 +5,7 @@ import pandas as pd
 from vivarium.artifact import EntityKey
 from vivarium.engine.framework.randomness import get_hash
 from vivarium.gbd_mapping import causes, covariates, risk_factors
-from vivarium_inputs.mapping_extension import alternative_risk_factors
+from vivarium.inputs.mapping_extension import alternative_risk_factors
 
 from vivarium_gates_mncnh.constants.data_keys import REMAP_KEY_GROUPS
 from vivarium_gates_mncnh.constants.metadata import (

@@ -20,16 +20,16 @@ from typing import List, Optional, Union
 
 import numpy as np
 import pandas as pd
-import vivarium_inputs.validation.sim as validation
+import vivarium.inputs.validation.sim as validation
 from loguru import logger
 from scipy.interpolate import RectBivariateSpline, griddata
 from vivarium.artifact import EntityKey
-from vivarium_gbd_access.exceptions import DataNotFoundError
-from vivarium_inputs import core as vi_core
-from vivarium_inputs import globals as vi_globals
-from vivarium_inputs import interface
-from vivarium_inputs import utilities as vi_utils
-from vivarium_inputs import utility_data
+from vivarium.gbd_access.exceptions import DataNotFoundError
+from vivarium.inputs import core as vi_core
+from vivarium.inputs import globals as vi_globals
+from vivarium.inputs import interface
+from vivarium.inputs import utilities as vi_utils
+from vivarium.inputs import utility_data
 
 from vivarium_gates_mncnh.constants import data_keys, data_values, metadata, paths
 from vivarium_gates_mncnh.constants.data_values import (

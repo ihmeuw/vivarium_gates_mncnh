@@ -78,7 +78,7 @@ The old conda environments are no longer used. Remove them with::
   :~$ conda env remove -n vivarium_gates_mncnh_simulation
   :~$ conda env remove -n vivarium_gates_mncnh_artifact
 
-``vivarium_gbd_access`` 8.0.0 removes the ``input_data.cache_data`` setting.
+``vivarium-gbd-access`` 8.0.0 removes the ``input_data.cache_data`` setting.
 If your ``~/vivarium.yaml`` sets it, every GBD pull fails with
 "The 'input_data.cache_data' setting has been removed".
 Remove that line from the file.
