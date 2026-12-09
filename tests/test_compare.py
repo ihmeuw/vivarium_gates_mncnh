@@ -1106,3 +1106,14 @@ def test_artifacts_series_in_other_order(
         tmp_path / "candidate.hdf", {**artifact_data(), key: other}
     )
     assert compare_artifacts(reference, candidate) == Comparison(different=expected)
+
+
+def test_in_label_order_puts_mixed_type_level_names_in_one_order() -> None:
+    """Index level names of mixed types get one fixed order, so other level orders come out equal."""
+    frame = pd.DataFrame(
+        {"draw_0": [0.1, 0.3]},
+        index=pd.MultiIndex.from_arrays([["Female", "Male"], [2023, 2023]], names=["sex", 1]),
+    )
+    result = in_label_order(frame.swaplevel(0, 1))
+    assert list(result.index.names) == [1, "sex"]
+    assert check_equality(result, in_label_order(frame))

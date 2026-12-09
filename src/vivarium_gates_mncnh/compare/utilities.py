@@ -145,8 +145,7 @@ def in_label_order(data: Data) -> Data:
     not changed.
 
     - Index levels: put in order of their names, if every level has a name and
-      the names are distinct and can be ordered. Otherwise the levels keep
-      their order.
+      the names are distinct. Otherwise the levels keep their order.
     - Columns of a frame: sorted by their labels.
     - Rows: sorted by the index levels, then by every column of a frame in
       label order, or by the values of a series. An unnamed ``RangeIndex``
@@ -170,12 +169,8 @@ def _in_level_order(data: Data) -> Data:
     names = list(data.index.names)
     if len(names) < 2 or None in names or len(set(names)) < len(names):
         return data
-    try:
-        order = sorted(names)
-    except TypeError:
-        # Names of mixed types cannot be put in order, so the levels keep theirs.
-        return data
-    return data.reorder_levels(order)
+    # A categorical sorts names of mixed types too.
+    return data.reorder_levels(list(pd.Categorical(names, ordered=True).categories))
 
 
 def _in_row_order(data: Data) -> Data:
