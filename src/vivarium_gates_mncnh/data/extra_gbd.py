@@ -2,15 +2,15 @@ from typing import Any
 
 import pandas as pd
 from loguru import logger
-from vivarium_gbd_access import constants as gbd_constants
-from vivarium_gbd_access import shared_functions
-from vivarium_gbd_access.caching import cache
-from vivarium_gbd_access.gbd import base_data
-from vivarium_gbd_access.gbd.demographics import get_age_group_id, get_population
-from vivarium_gbd_access.gbd.measures import get_birth_exposure
-from vivarium_gbd_access.utilities import drop_bookkeeping_columns
-from vivarium_inputs import globals as vi_globals
-from vivarium_inputs import utility_data
+from vivarium.gbd_access import constants as gbd_constants
+from vivarium.gbd_access import shared_functions
+from vivarium.gbd_access.caching import cache
+from vivarium.gbd_access.gbd import base_data
+from vivarium.gbd_access.gbd.demographics import get_age_group_id, get_population
+from vivarium.gbd_access.gbd.measures import get_birth_exposure
+from vivarium.gbd_access.utilities import drop_bookkeeping_columns
+from vivarium.inputs import globals as vi_globals
+from vivarium.inputs import utility_data
 
 from vivarium_gates_mncnh.constants import data_keys
 from vivarium_gates_mncnh.constants.metadata import (
@@ -22,7 +22,7 @@ from vivarium_gates_mncnh.data import utilities
 
 _ALL_SEXES = gbd_constants.SEX.MALE + gbd_constants.SEX.FEMALE
 
-# "GBD 2023 Additional Publications and SDGs 2025". vivarium_gbd_access has no name for it.
+# "GBD 2023 Additional Publications and SDGs 2025". vivarium-gbd-access has no name for it.
 _HEMOGLOBIN_RELEASE_ID = 33
 _HEMOGLOBIN_REI_ID = 376
 # Burdenator run v393 is addressed by this compare version.
@@ -55,7 +55,7 @@ def _get_hemoglobin_modelable_entity_draws(
 
 
 def _get_machinery_estimates(**kwargs: Any) -> pd.DataFrame:
-    """Return machinery estimates without the columns vivarium_gbd_access 7 dropped."""
+    """Return machinery estimates without the columns vivarium-gbd-access 7 dropped."""
     data = shared_functions.get_machinery_estimates(**kwargs)
     return drop_bookkeeping_columns(data, "get_machinery_estimates")
 
