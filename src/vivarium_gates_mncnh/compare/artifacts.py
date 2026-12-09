@@ -31,7 +31,7 @@ def compare_artifacts(reference: Path, candidate: Path) -> Comparison:
     The row, column, and index level order of a frame or a series is ignored:
     each side's data is put in a fixed order with ``in_label_order`` before it
     is compared.
-    The order inside other values, such as lists, still counts.
+    The order inside other ordered collections, such as lists, still counts.
 
     Raises
     ------

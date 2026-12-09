@@ -159,7 +159,9 @@ def in_label_order(data: Data) -> Data:
     """
     data = _in_level_order(data)
     if isinstance(data, pd.DataFrame):
-        data = data.iloc[:, _sorted_positions(_levels(data.columns), len(data.columns))]
+        data = data.iloc[
+            :, _sorted_positions(_get_level_values(data.columns), len(data.columns))
+        ]
     return _in_row_order(data)
 
 
@@ -179,7 +181,7 @@ def _in_level_order(data: Data) -> Data:
 def _in_row_order(data: Data) -> Data:
     """Sort the rows by the index levels, then by the columns or the series values."""
     renumber = isinstance(data.index, pd.RangeIndex) and data.index.name is None
-    levels = [] if renumber else _levels(data.index)
+    levels = [] if renumber else _get_level_values(data.index)
     # A generator, so that only the columns the sort reads are built.
     values: Iterable[pd.Series] = (
         (data.iloc[:, position] for position in range(data.shape[1]))
@@ -190,7 +192,7 @@ def _in_row_order(data: Data) -> Data:
     return data.reset_index(drop=True) if renumber else data
 
 
-def _levels(index: pd.Index) -> list[pd.Index]:
+def _get_level_values(index: pd.Index) -> list[pd.Index]:
     """Return the values of each level of ``index``."""
     return [index.get_level_values(level) for level in range(index.nlevels)]
 
