@@ -28,8 +28,9 @@ def compare_artifacts(reference: Path, candidate: Path) -> Comparison:
     were written, are ignored. The ``metadata.keyspace`` key is not compared,
     because the key set already covers it.
 
-    The row, column, and index level order of a frame is ignored: each side's
-    frame is put in a fixed order with ``in_label_order`` before it is compared.
+    The row, column, and index level order of a frame or a series is ignored:
+    each side's data is put in a fixed order with ``in_label_order`` before it
+    is compared.
     The order inside other values, such as lists, still counts.
 
     Raises
@@ -45,13 +46,15 @@ def compare_artifacts(reference: Path, candidate: Path) -> Comparison:
 
 
 def _load_key(artifact: Artifact, key: str) -> Any:
-    """Load one key's data from ``artifact``, with a frame in a fixed order.
+    """Load one key's data from ``artifact``, with a frame or a series in a fixed order.
 
-    A frame is passed through ``in_label_order``. Any other value is returned as
-    ``Artifact.load`` returns it.
+    A frame or a series is passed through ``in_label_order``. Any other value is
+    returned as ``Artifact.load`` returns it.
     """
     data = artifact.load(key)
     if isinstance(data, pd.DataFrame):
+        return in_label_order(data)
+    if isinstance(data, pd.Series):
         return in_label_order(data)
     return data
 

@@ -1059,3 +1059,50 @@ def test_in_label_order_tied_rows_ignore_column_order() -> None:
         in_label_order(reordered),
         in_label_order(flat),
     )
+
+
+def labelled_series() -> pd.Series:
+    """A series with a two-level index, already in label order."""
+    return labelled_frame()["draw_0"].rename("value")
+
+
+def test_in_label_order_series_in_other_order_comes_out_the_same() -> None:
+    """A series in another index level and row order comes out equal, with its name kept."""
+    series = labelled_series()
+    other = series.reorder_levels(["sex", "age"]).iloc[::-1]
+    result = in_label_order(other)
+    assert list(result.index.names) == ["age", "sex"]
+    assert result.name == "value"
+    assert check_equality(result, series)
+
+
+def test_in_label_order_series_without_index_labels_sorts_by_values() -> None:
+    """A series with an unnamed RangeIndex is sorted by its values and numbered again."""
+    result = in_label_order(pd.Series([0.3, 0.1, 0.2], name="value"))
+    assert check_equality(result, pd.Series([0.1, 0.2, 0.3], name="value"))
+
+
+@pytest.mark.parametrize(
+    "change, expected",
+    [
+        pytest.param(lambda s: s, [], id="same"),
+        pytest.param(
+            lambda s: s.where(s != 0.1, np.nextafter(0.1, 1.0)),
+            ["risk_factor.series"],
+            id="value_one_ulp",
+        ),
+        pytest.param(lambda s: s.rename("other"), ["risk_factor.series"], id="renamed"),
+    ],
+)
+def test_artifacts_series_in_other_order(
+    tmp_path: Path, change: Any, expected: list[str]
+) -> None:
+    """A series key is compared without regard to index level and row order."""
+    key = "risk_factor.series"
+    series = labelled_series()
+    reference = write_artifact(tmp_path / "reference.hdf", {**artifact_data(), key: series})
+    other = change(series).reorder_levels(["sex", "age"]).iloc[::-1]
+    candidate = write_artifact_other_layout(
+        tmp_path / "candidate.hdf", {**artifact_data(), key: other}
+    )
+    assert compare_artifacts(reference, candidate) == Comparison(different=expected)

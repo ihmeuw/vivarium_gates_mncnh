@@ -26,6 +26,9 @@ not HDF. ``Artifact`` raises a ``TypeError`` for an HDF file that pandas wrote.
 
 Source = TypeVar("Source")
 
+Data = TypeVar("Data", pd.DataFrame, pd.Series)
+"""A frame or a series, the two kinds of data that ``in_label_order`` orders."""
+
 
 class ComparisonError(Exception):
     """The inputs cannot be compared.
@@ -133,51 +136,58 @@ def check_equality(reference: Any, candidate: Any) -> bool:
     return bool(reference == candidate)
 
 
-def in_label_order(frame: pd.DataFrame) -> pd.DataFrame:
-    """Return ``frame`` with its index levels, columns, and rows in a fixed order.
+def in_label_order(data: Data) -> Data:
+    """Return ``data`` with its index levels, columns, and rows in a fixed order.
 
-    Two frames that hold the same data in a different row, column, or index
-    level order come out the same, so ``check_equality`` does not report the
-    order. Values, dtypes, and index names are not changed.
+    ``data`` is a frame or a series. Two that hold the same data in a different
+    row, column, or index level order come out the same, so ``check_equality``
+    does not report the order. Values, dtypes, and index and series names are
+    not changed.
 
     - Index levels: put in order of their names, if every level has a name and
       the names are distinct and can be ordered. Otherwise the levels keep
       their order.
-    - Columns: sorted by their labels.
-    - Rows: sorted by the index levels, then by every column in label order.
-      An unnamed ``RangeIndex`` holds only row positions, so the rows are not
-      sorted by it, and it is numbered from 0 again after the sort.
+    - Columns of a frame: sorted by their labels.
+    - Rows: sorted by the index levels, then by every column of a frame in
+      label order, or by the values of a series. An unnamed ``RangeIndex``
+      holds only row positions, so the rows are not sorted by it, and it is
+      numbered from 0 again after the sort.
 
     Labels and values are sorted by value. A categorical is sorted by its
     values, not by the order of its categories. Values of mixed types, such as
     strings and numbers, still get one fixed order. NaN sorts last.
     """
-    frame = _in_level_order(frame)
-    frame = frame.iloc[:, _sorted_positions(_levels(frame.columns), len(frame.columns))]
-    return _in_row_order(frame)
+    data = _in_level_order(data)
+    if isinstance(data, pd.DataFrame):
+        data = data.iloc[:, _sorted_positions(_levels(data.columns), len(data.columns))]
+    return _in_row_order(data)
 
 
-def _in_level_order(frame: pd.DataFrame) -> pd.DataFrame:
+def _in_level_order(data: Data) -> Data:
     """Put the levels of a multi-level index in order of their names, where it can."""
-    names = list(frame.index.names)
+    names = list(data.index.names)
     if len(names) < 2 or None in names or len(set(names)) < len(names):
-        return frame
+        return data
     try:
         order = sorted(names)
     except TypeError:
         # Names of mixed types cannot be put in order, so the levels keep theirs.
-        return frame
-    return frame.reorder_levels(order)
+        return data
+    return data.reorder_levels(order)
 
 
-def _in_row_order(frame: pd.DataFrame) -> pd.DataFrame:
-    """Sort the rows by the index levels, then by every column in its current order."""
-    renumber = isinstance(frame.index, pd.RangeIndex) and frame.index.name is None
-    levels = [] if renumber else _levels(frame.index)
+def _in_row_order(data: Data) -> Data:
+    """Sort the rows by the index levels, then by the columns or the series values."""
+    renumber = isinstance(data.index, pd.RangeIndex) and data.index.name is None
+    levels = [] if renumber else _levels(data.index)
     # A generator, so that only the columns the sort reads are built.
-    columns = (frame.iloc[:, position] for position in range(frame.shape[1]))
-    frame = frame.iloc[_sorted_positions(chain(levels, columns), len(frame))]
-    return frame.reset_index(drop=True) if renumber else frame
+    values: Iterable[pd.Series] = (
+        (data.iloc[:, position] for position in range(data.shape[1]))
+        if isinstance(data, pd.DataFrame)
+        else [data]
+    )
+    data = data.iloc[_sorted_positions(chain(levels, values), len(data))]
+    return data.reset_index(drop=True) if renumber else data
 
 
 def _levels(index: pd.Index) -> list[pd.Index]:
