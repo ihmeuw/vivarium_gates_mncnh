@@ -13,9 +13,6 @@ from vivarium_gates_mncnh.compare.utilities import (
 
 RESULTS_PATTERN = "*/*.parquet"
 
-VALUE_COLUMN = "value"
-"""The column that holds a shard's results. Every other column identifies a row."""
-
 
 def compare_results(reference: Path, candidate: Path) -> Comparison:
     """Compare the measure files in two psimulate results directories.
@@ -31,10 +28,9 @@ def compare_results(reference: Path, candidate: Path) -> Comparison:
     Differences that ``pd.read_parquet`` does not show, such as compression, row
     groups, or string width, are ignored.
 
-    The row and column order of a shard is ignored: rows are matched by every
-    column except ``value``, and columns by their labels. The dtypes of all
-    columns still count. A shard with labels that cannot be put in order is
-    reported in ``Comparison.invalid``.
+    The row and column order of a shard is ignored: each shard is put in a fixed
+    order with ``in_label_order`` before it is compared. The dtypes of all
+    columns still count.
 
     Raises
     ------
@@ -52,15 +48,8 @@ def compare_results(reference: Path, candidate: Path) -> Comparison:
 def _load_shard(path: Path, item: str) -> pd.DataFrame:
     """Read one shard with ``pd.read_parquet`` and put it in a fixed order.
 
-    The frame is passed through ``in_label_order`` with every column except
-    ``value`` as row columns. psimulate's unnamed ``RangeIndex`` holds only row
-    positions, so it is not a row label. ``item`` is not used.
-
-    Raises
-    ------
-    InvalidLabelsError
-        If the shard has labels that cannot be put in order.
+    psimulate writes each shard with an unnamed ``RangeIndex``, which holds only
+    row positions, so ``in_label_order`` sorts its rows by their columns and
+    numbers them again. ``item`` is not used.
     """
-    frame = pd.read_parquet(path)
-    row_columns = [column for column in frame.columns if column != VALUE_COLUMN]
-    return in_label_order(frame, row_columns=row_columns)
+    return in_label_order(pd.read_parquet(path))

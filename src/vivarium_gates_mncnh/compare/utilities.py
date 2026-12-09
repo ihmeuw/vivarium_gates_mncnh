@@ -1,8 +1,9 @@
 """The comparison result and the parts that every output type shares."""
 
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from itertools import chain
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -34,15 +35,6 @@ class ComparisonError(Exception):
     """
 
 
-class InvalidLabelsError(Exception):
-    """The labels of one side's data cannot be put in order.
-
-    ``in_label_order`` raises it, and ``compare_items`` reports the item in
-    ``Comparison.invalid``. It is not a ``ComparisonError``, because the data
-    was read and the other items can still be compared.
-    """
-
-
 @dataclass
 class Comparison:
     """The result of comparing a reference output with a candidate output.
@@ -54,19 +46,11 @@ class Comparison:
     only_in_candidate: list[str] = field(default_factory=list)
     different: list[str] = field(default_factory=list)
     """Files or keys present on both sides whose content differs."""
-    invalid: list[str] = field(default_factory=list)
-    """Files or keys present on both sides whose data, on either side, has labels
-    that cannot be put in order. See ``in_label_order``."""
 
     @property
     def equal(self) -> bool:
-        """Whether the two outputs are equal.
-
-        They are not equal if any list holds an item, ``invalid`` included.
-        """
-        return not (
-            self.only_in_reference or self.only_in_candidate or self.different or self.invalid
-        )
+        """Whether the two outputs are equal."""
+        return not (self.only_in_reference or self.only_in_candidate or self.different)
 
 
 @contextmanager
@@ -97,10 +81,8 @@ def compare_items(
 
     ``reference`` and ``candidate`` map each item to where its data is, such as
     a file or an artifact. ``load`` takes that source and the item, and returns
-    the item's data. If ``load`` raises ``InvalidLabelsError`` for either side,
-    the item is reported in ``Comparison.invalid`` and is not checked for
-    equality. Any other error that ``load`` raises while reading becomes a
-    ``ComparisonError`` that names the item.
+    the item's data. An error that it raises becomes a ``ComparisonError`` that
+    names the item.
     """
     comparison = Comparison()
     for item in sorted(set(reference) | set(candidate)):
@@ -109,13 +91,9 @@ def compare_items(
         elif item not in reference:
             comparison.only_in_candidate.append(item)
         else:
-            try:
-                with reraise_read_errors(item):
-                    reference_data = load(reference[item], item)
-                    candidate_data = load(candidate[item], item)
-            except InvalidLabelsError:
-                comparison.invalid.append(item)
-                continue
+            with reraise_read_errors(item):
+                reference_data = load(reference[item], item)
+                candidate_data = load(candidate[item], item)
             if not check_equality(reference_data, candidate_data):
                 comparison.different.append(item)
     return comparison
@@ -155,99 +133,51 @@ def check_equality(reference: Any, candidate: Any) -> bool:
     return bool(reference == candidate)
 
 
-def in_label_order(frame: pd.DataFrame, row_columns: list[str]) -> pd.DataFrame:
-    """Return ``frame`` with its index levels, rows, and columns in a fixed order.
+def in_label_order(frame: pd.DataFrame) -> pd.DataFrame:
+    """Return ``frame`` with its index levels, columns, and rows in a fixed order.
 
     Two frames that hold the same data in a different row, column, or index
     level order come out the same, so ``check_equality`` does not report the
     order. Values, dtypes, and index names are not changed.
 
-    - Index levels: put in order of their names. A multi-level index whose
-      levels are all unnamed, or that repeats a level name, keeps its level
-      order.
-    - Rows: sorted by their labels, which are the index levels and
-      ``row_columns``. An unnamed ``RangeIndex`` holds only row positions, so it
-      is not a label, and it is numbered from 0 again after the sort. A frame
-      with no row labels keeps its row order. When rows repeat the same labels,
-      the tied rows are also sorted by their other columns, taken in the
-      sorted order of the column labels.
-    - Columns: sorted by their labels. Artifacts and parquet files cannot hold
-      repeated column labels, so tied columns are not ordered further.
+    - Index levels: put in order of their names, if every level has a name and
+      the names are distinct and can be ordered. Otherwise the levels keep
+      their order.
+    - Columns: sorted by their labels.
+    - Rows: sorted by the index levels, then by every column in label order.
+      An unnamed ``RangeIndex`` holds only row positions, so the rows are not
+      sorted by it, and it is numbered from 0 again after the sort.
 
-    Labels and data are sorted by value. A categorical is sorted by its values,
-    not by the order of its categories. NaN sorts last.
-
-    Parameters
-    ----------
-    frame
-        The data of one item on one side.
-    row_columns
-        Columns that, with the index levels, identify a row.
-
-    Raises
-    ------
-    InvalidLabelsError
-        If the labels cannot be put in order: a multi-level index mixes named
-        and unnamed levels, labels of one index level, of one row column, or of
-        the columns mix types that cannot be ordered, or tied rows hold data
-        that cannot be ordered.
+    Labels and values are sorted by value. A categorical is sorted by its
+    values, not by the order of its categories. Values of mixed types, such as
+    strings and numbers, still get one fixed order. NaN sorts last.
     """
     frame = _in_level_order(frame)
-    frame = _in_column_order(frame)
-    return _in_row_order(frame, row_columns)
+    frame = frame.iloc[:, _sorted_positions(_levels(frame.columns), len(frame.columns))]
+    return _in_row_order(frame)
 
 
 def _in_level_order(frame: pd.DataFrame) -> pd.DataFrame:
-    """Put the levels of a multi-level index in order of their names."""
+    """Put the levels of a multi-level index in order of their names, where it can."""
     names = list(frame.index.names)
-    if len(names) < 2:
-        return frame
-    named = [name is not None for name in names]
-    if any(named) and not all(named):
-        raise InvalidLabelsError(f"index mixes named and unnamed levels: {names}")
-    if len(set(names)) < len(names):
-        # All levels unnamed (every name is None) or a repeated name.
+    if len(names) < 2 or None in names or len(set(names)) < len(names):
         return frame
     try:
         order = sorted(names)
-    except TypeError as error:
-        raise InvalidLabelsError(
-            f"index level names cannot be put in order: {error}"
-        ) from error
+    except TypeError:
+        # Names of mixed types cannot be put in order, so the levels keep theirs.
+        return frame
     return frame.reorder_levels(order)
 
 
-def _in_row_order(frame: pd.DataFrame, row_columns: list[str]) -> pd.DataFrame:
-    """Sort the rows by their labels, and tied rows by their other columns.
-
-    The other columns break ties in their stored order, so the columns must
-    already be in label order.
-    """
+def _in_row_order(frame: pd.DataFrame) -> pd.DataFrame:
+    """Sort the rows by the index levels, then by every column in its current order."""
     renumber = isinstance(frame.index, pd.RangeIndex) and frame.index.name is None
-    labels: list[pd.Index | pd.Series] = []
-    if not renumber:
-        labels += _levels(frame.index)
-    labels += [frame[column] for column in row_columns]
-    if not labels:
-        return frame
-    keys, what = labels, "row labels"
-    if _key_table(labels).duplicated().any():
-        keys = labels + [
-            frame.iloc[:, position]
-            for position, column in enumerate(frame.columns)
-            if column not in row_columns
-        ]
-        what = "row labels and tied rows"
-    frame = frame.iloc[_sorted_positions(_key_table(keys), what)]
-    if renumber:
-        frame = frame.reset_index(drop=True)
-    return frame
-
-
-def _in_column_order(frame: pd.DataFrame) -> pd.DataFrame:
-    """Sort the columns by their labels."""
-    labels = _key_table(_levels(frame.columns))
-    return frame.iloc[:, _sorted_positions(labels, "column labels")]
+    levels = [] if renumber else _levels(frame.index)
+    # A generator, so that only the columns the sort reads are built.
+    columns = (frame.iloc[:, position] for position in range(frame.shape[1]))
+    frame = frame.iloc[_sorted_positions(chain(levels, columns), len(frame))]
+    return frame.reset_index(drop=True) if renumber else frame
 
 
 def _levels(index: pd.Index) -> list[pd.Index]:
@@ -255,34 +185,35 @@ def _levels(index: pd.Index) -> list[pd.Index]:
     return [index.get_level_values(level) for level in range(index.nlevels)]
 
 
-def _key_table(keys: Sequence[pd.Index | pd.Series]) -> pd.DataFrame:
-    """Return a frame with one column per sort key, so that it sorts by value.
+def _sorted_positions(keys: Iterable[pd.Index | pd.Series], length: int) -> np.ndarray:
+    """Return the positions that sort ``keys``, the first key first, with a stable sort.
 
-    A categorical becomes its values, so it does not sort by the order of its
-    categories.
+    Once the keys read so far tell every position apart, later keys cannot
+    change the order, so they are not read. This keeps a frame with many
+    value columns, such as an artifact with many draws, fast to sort.
     """
-    columns = {}
-    for position, key in enumerate(keys):
-        values = key.array
-        if isinstance(key.dtype, pd.CategoricalDtype):
-            values = values.astype(object)
-        columns[position] = values
-    return pd.DataFrame(columns)
+    codes: list[np.ndarray] = []
+    groups = np.zeros(length, dtype=np.int64)
+    for key in keys:
+        if groups.max(initial=-1) + 1 == length:
+            break
+        key_codes = _sort_codes(key)
+        codes.append(key_codes)
+        groups = pd.factorize(groups * (key_codes.max(initial=0) + 1) + key_codes)[0]
+    if not codes:
+        return np.arange(length)
+    return np.lexsort(codes[::-1])
 
 
-def _sorted_positions(keys: pd.DataFrame, what: str) -> np.ndarray:
-    """Return the row positions that sort ``keys``, with a stable sort and NaN last.
+def _sort_codes(key: pd.Index | pd.Series) -> np.ndarray:
+    """Return integer codes that sort ``key`` by value, with missing values last.
 
-    ``what`` names the sorted labels or data, for the error message.
-
-    Each key is first sorted on its own. A sort by more than one key orders
-    mixed types without an error, but a sort by one key raises a ``TypeError``.
-    Missing values are not compared, so they do not cause an error.
+    A categorical becomes its values first, so it sorts by value and not by the
+    order of its categories. Values of mixed types still get one fixed order.
     """
-    try:
-        for column in keys.columns:
-            keys[column].sort_values(kind="stable", na_position="last")
-        ordered = keys.sort_values(by=list(keys.columns), kind="stable", na_position="last")
-    except TypeError as error:
-        raise InvalidLabelsError(f"{what} cannot be put in order: {error}") from error
-    return ordered.index.to_numpy()
+    if isinstance(key.dtype, pd.CategoricalDtype):
+        key = key.astype(object)
+    ordered = pd.Categorical(key, ordered=True)
+    codes = ordered.codes.astype(np.int64)
+    codes[codes < 0] = len(ordered.categories)
+    return codes
