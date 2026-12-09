@@ -155,29 +155,15 @@ def get_lbwsg_metadata():
         (art_exposure.sex_of_child == "Male") & (art_exposure.child_age_start == 0)
     ][["parameter"]]
     art_cats = art.load(f"risk_factor.low_birth_weight_and_short_gestation.categories")
-    art_exposure["bw_start"] = np.nan
-    art_exposure["bw_end"] = np.nan
-    art_exposure["ga_start"] = np.nan
-    art_exposure["ga_end"] = np.nan
-    for i in art_exposure.index:
-        art_exposure["bw_start"][i] = (
-            art_cats[art_exposure.parameter[i]].split("wks, [")[1].split(",")[0]
-        )
-        art_exposure["bw_end"][i] = (
-            art_cats[art_exposure.parameter[i]]
-            .split("wks, [")[1]
-            .split(", ")[1]
-            .split(")")[0]
-        )
-        art_exposure["ga_start"][i] = (
-            art_cats[art_exposure.parameter[i]].split("- [")[1].split(", ")[0]
-        )
-        art_exposure["ga_end"][i] = (
-            art_cats[art_exposure.parameter[i]]
-            .split("- [")[1]
-            .split(") wks")[0]
-            .split(", ")[1]
-        )
+    names = [art_cats[parameter] for parameter in art_exposure.parameter]
+    art_exposure["bw_start"] = [n.split("wks, [")[1].split(",")[0] for n in names]
+    art_exposure["bw_end"] = [
+        n.split("wks, [")[1].split(", ")[1].split(")")[0] for n in names
+    ]
+    art_exposure["ga_start"] = [n.split("- [")[1].split(", ")[0] for n in names]
+    art_exposure["ga_end"] = [
+        n.split("- [")[1].split(") wks")[0].split(", ")[1] for n in names
+    ]
     art_exposure["ga_end"] = np.where(
         art_exposure.ga_end == "42+] wks", "42", art_exposure.ga_end
     )

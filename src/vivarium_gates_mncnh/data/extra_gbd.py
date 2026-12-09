@@ -5,8 +5,10 @@ from loguru import logger
 from vivarium_gbd_access import constants as gbd_constants
 from vivarium_gbd_access import shared_functions
 from vivarium_gbd_access.caching import cache
+from vivarium_gbd_access.gbd import base_data
 from vivarium_gbd_access.gbd.demographics import get_age_group_id, get_population
 from vivarium_gbd_access.gbd.measures import get_birth_exposure
+from vivarium_gbd_access.utilities import drop_bookkeeping_columns
 from vivarium_inputs import globals as vi_globals
 from vivarium_inputs import utility_data
 
@@ -55,7 +57,7 @@ def _get_hemoglobin_modelable_entity_draws(
 def _get_machinery_estimates(**kwargs: Any) -> pd.DataFrame:
     """Return machinery estimates without the columns vivarium_gbd_access 7 dropped."""
     data = shared_functions.get_machinery_estimates(**kwargs)
-    return data.drop(columns=["population", "population_group_id"], errors="ignore")
+    return drop_bookkeeping_columns(data, "get_machinery_estimates")
 
 
 def _release_33_data(name: str) -> pd.DataFrame:
@@ -171,7 +173,7 @@ def get_hemoglobin_rr_data(key: str, location: str) -> pd.DataFrame:
 def get_hemoglobin_paf_data(key: str, location: str) -> pd.DataFrame:
     """Get release-33 Burdenator PAFs for hemoglobin."""
     location_id = utility_data.get_location_id(location)
-    data = base_data.get_machinery_estimates(
+    data = _get_machinery_estimates(
         entity="risk-cause",
         entity_id=[_HEMOGLOBIN_REI_ID, None],
         compare_version_id=_HEMOGLOBIN_PAF_COMPARE_VERSION_ID,
