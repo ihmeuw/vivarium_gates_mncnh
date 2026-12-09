@@ -715,8 +715,8 @@ def load_paf_data(
         "early_neonatal": data_values.LATE_NEONATAL_AGE_START,
         "late_neonatal": data_values.LATE_NEONATAL_AGE_END,
     }
-    df["age_start"] = df["child_age_group"].replace(age_start_dict)
-    df["age_end"] = df["child_age_group"].replace(age_end_dict)
+    df["age_start"] = df["child_age_group"].astype(str).map(age_start_dict)
+    df["age_end"] = df["child_age_group"].astype(str).map(age_end_dict)
     df["year_start"] = metadata.ARTIFACT_YEAR_START
     df["year_end"] = metadata.ARTIFACT_YEAR_END
     df = df.drop("child_age_group", axis=1)
@@ -1185,12 +1185,6 @@ def load_maternal_sepsis_hemoglobin_shift(
     return data
 
 
-def _add_hemoglobin_exposure_start_and_end(df: pd.DataFrame) -> pd.DataFrame:
-    df["first_trimester_hemoglobin_exposure_start"] = df["exposure"]
-    df["first_trimester_hemoglobin_exposure_end"] = df["exposure"][1:].tolist() + [np.inf]
-    return df
-
-
 def load_iv_iron_lbwsg_effect_size(
     key: str, location: str, years: Optional[Union[int, str, List[int]]] = None
 ) -> pd.DataFrame:
@@ -1206,9 +1200,11 @@ def load_iv_iron_lbwsg_effect_size(
     data = pd.concat([pd.read_csv(filepath) for filepath in filepaths])
     data = data.loc[data["location"] == location.lower()].drop("location", axis=1)
 
+    # Each bin ends at the next exposure in its group, and the last bin at infinity.
     data = data.sort_values(["draw", "outcome", "sex", "exposure"])
-    data = data.groupby(["draw", "outcome", "sex"], group_keys=False).apply(
-        _add_hemoglobin_exposure_start_and_end
+    data["first_trimester_hemoglobin_exposure_start"] = data["exposure"]
+    data["first_trimester_hemoglobin_exposure_end"] = (
+        data.groupby(["draw", "outcome", "sex"])["exposure"].shift(-1).fillna(np.inf)
     )
     data = data.drop("exposure", axis=1)
 
@@ -1226,7 +1222,11 @@ def load_iv_iron_stillbirth_rr(
     data = pd.read_csv(filepath).drop("Unnamed: 0", axis=1)
     data = data.loc[data["location"] == location.lower()].drop("location", axis=1)
 
-    data = _add_hemoglobin_exposure_start_and_end(data)
+    # Each bin ends at the next exposure, and the last bin at infinity.
+    data["first_trimester_hemoglobin_exposure_start"] = data["exposure"]
+    data["first_trimester_hemoglobin_exposure_end"] = (
+        data["exposure"].shift(-1).fillna(np.inf)
+    )
     data = data.drop("exposure", axis=1)
 
     draw_cols = [col for col in data.columns if col.startswith("draw")]
@@ -1909,8 +1909,10 @@ def load_hemoglobin_relative_risk(
     hemoglobin_data = hemoglobin_data.drop(["exposure", "morbidity", "mortality"], axis=1)
     hemoglobin_data = vi_utils.convert_affected_entity(hemoglobin_data, "cause_id")
     # Update from GBD name "depressive_disorders" to sim's "postpartum_depression".
-    hemoglobin_data["affected_entity"] = hemoglobin_data["affected_entity"].replace(
-        {"depressive_disorders": "postpartum_depression"}
+    hemoglobin_data["affected_entity"] = (
+        hemoglobin_data["affected_entity"]
+        .astype(str)
+        .replace({"depressive_disorders": "postpartum_depression"})
     )
 
     index_cols = metadata.ARTIFACT_INDEX_COLUMNS + [
