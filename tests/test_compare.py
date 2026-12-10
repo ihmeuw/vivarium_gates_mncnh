@@ -1117,3 +1117,19 @@ def test_in_label_order_puts_mixed_type_level_names_in_one_order() -> None:
     result = in_label_order(frame.swaplevel(0, 1))
     assert list(result.index.names) == [1, "sex"]
     assert check_equality(result, in_label_order(frame))
+
+
+@pytest.mark.parametrize(
+    "frame",
+    [
+        pytest.param(pd.DataFrame({"value": pd.Series([], dtype=float)}), id="empty"),
+        pytest.param(pd.DataFrame({"value": [0.1]}), id="one_row"),
+        pytest.param(
+            pd.DataFrame({"value": [0.1]}, index=pd.Index(["Female"], name="sex")),
+            id="one_labelled_row",
+        ),
+    ],
+)
+def test_in_label_order_needs_no_sort_keys_for_empty_or_one_row(frame: pd.DataFrame) -> None:
+    """An empty or one-row frame comes back unchanged, with no sort keys needed."""
+    assert check_equality(in_label_order(frame), frame)
