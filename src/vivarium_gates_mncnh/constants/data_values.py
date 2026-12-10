@@ -126,6 +126,7 @@ class _SimulationEventNames(NamedTuple):
     POSTPARTUM_HEMORRHAGE = "postpartum_hemorrhage"
     OBSTRUCTED_LABOR = "maternal_obstructed_labor_and_uterine_rupture"
     ABORTION_MISCARRIAGE_ECTOPIC_PREGNANCY = "abortion_miscarriage_ectopic_pregnancy"
+    MATERNAL_HYPERTENSIVE_DISORDERS = "maternal_hypertensive_disorders"
     ANTEPARTUM_MATERNAL_DISORDERS_MORTALITY = "antepartum_maternal_disorders_mortality"
     POSTPARTUM_DEPRESSION = "postpartum_depression"
     RESIDUAL_MATERNAL_DISORDERS = "residual_maternal_disorders"
@@ -145,6 +146,7 @@ SIMULATION_STEPS = [
     SIMULATION_EVENT_NAMES.LATER_PREGNANCY_VISIT_TIMING,
     SIMULATION_EVENT_NAMES.ULTRASOUND,
     SIMULATION_EVENT_NAMES.ABORTION_MISCARRIAGE_ECTOPIC_PREGNANCY,
+    SIMULATION_EVENT_NAMES.MATERNAL_HYPERTENSIVE_DISORDERS,
     SIMULATION_EVENT_NAMES.ANTEPARTUM_MATERNAL_DISORDERS_MORTALITY,
     SIMULATION_EVENT_NAMES.DELIVERY_FACILITY,
     SIMULATION_EVENT_NAMES.AZITHROMYCIN_ACCESS,
@@ -269,6 +271,8 @@ class __Columns(NamedTuple):
     POSTPARTUM_HEMORRHAGE = "postpartum_hemorrhage"
     POSTPARTUM_HEMORRHAGE_SEVERITY = "postpartum_hemorrhage_severity"
     ABORTION_MISCARRIAGE_ECTOPIC_PREGNANCY = "abortion_miscarriage_ectopic_pregnancy"
+    MATERNAL_HYPERTENSIVE_DISORDERS = "maternal_hypertensive_disorders"
+    MATERNAL_HYPERTENSIVE_DISORDERS_SEVERITY = "maternal_hypertensive_disorders_severity"
     OBSTRUCTED_LABOR = "maternal_obstructed_labor_and_uterine_rupture"
     RESIDUAL_MATERNAL_DISORDERS = "residual_maternal_disorders"
     CPAP_AVAILABLE = "cpap_available"
@@ -304,6 +308,7 @@ MATERNAL_DISORDERS = [
     COLUMNS.POSTPARTUM_HEMORRHAGE,
     COLUMNS.MATERNAL_SEPSIS,
     COLUMNS.ABORTION_MISCARRIAGE_ECTOPIC_PREGNANCY,
+    COLUMNS.MATERNAL_HYPERTENSIVE_DISORDERS,
     COLUMNS.RESIDUAL_MATERNAL_DISORDERS,
 ]
 
@@ -311,8 +316,12 @@ HEMORRHAGE_CAUSES = [
     COLUMNS.POSTPARTUM_HEMORRHAGE,
 ]
 
+# The phase picks which mortality pass resolves the death, not when incidence
+# happens. HDP incidence is set in the pregnancy band, but its deaths resolve
+# in the intrapartum pass.
 MATERNAL_DISORDER_PHASE = {
     COLUMNS.ABORTION_MISCARRIAGE_ECTOPIC_PREGNANCY: "antepartum",
+    COLUMNS.MATERNAL_HYPERTENSIVE_DISORDERS: "intrapartum",
     COLUMNS.OBSTRUCTED_LABOR: "intrapartum",
     COLUMNS.POSTPARTUM_HEMORRHAGE: "intrapartum",
     COLUMNS.MATERNAL_SEPSIS: "intrapartum",
@@ -401,6 +410,20 @@ class __Pipelines(NamedTuple):
     )
     POSTPARTUM_HEMORRHAGE_PROBABILITY_1L_GIVEN_500ML = (
         "postpartum_hemorrhage.probability_1l_given_500ml"
+    )
+    # Risk of any hypertensive disorder of pregnancy per full-term birth
+    MATERNAL_HYPERTENSIVE_DISORDERS_INCIDENCE_RISK = (
+        "maternal_hypertensive_disorders.incidence_risk"
+    )
+    # Conditional probabilities of progressing along the HDP severity cascade
+    MATERNAL_HYPERTENSIVE_DISORDERS_PROBABILITY_PRE_ECLAMPSIA = (
+        "maternal_hypertensive_disorders.probability_pre_eclampsia"
+    )
+    MATERNAL_HYPERTENSIVE_DISORDERS_PROBABILITY_SEVERE_PRE_ECLAMPSIA = (
+        "maternal_hypertensive_disorders.probability_severe_pre_eclampsia"
+    )
+    MATERNAL_HYPERTENSIVE_DISORDERS_PROBABILITY_ECLAMPSIA = (
+        "maternal_hypertensive_disorders.probability_eclampsia"
     )
     IFA_SUPPLEMENTATION = "iron_folic_acid_supplementation.exposure"
     MMN_SUPPLEMENTATION = "multiple_micronutrient_supplementation.exposure"
@@ -637,6 +660,31 @@ HEMORRHAGE_CASE_SEVERITIES = (
     HEMORRHAGE_SEVERITY.SEVERE,
 )
 HEMORRHAGE_SEVERITIES_500ML_PLUS = (HEMORRHAGE_SEVERITY.MODERATE, HEMORRHAGE_SEVERITY.SEVERE)
+
+
+class __HDPSeverity(NamedTuple):
+    # Most severe level a hypertensive disorder of pregnancy case reaches.
+    # PRE_ECLAMPSIA is pre-eclampsia that never became severe.
+    NONE: str = "none"
+    GESTATIONAL_HYPERTENSION: str = "gestational_hypertension"
+    PRE_ECLAMPSIA: str = "pre_eclampsia"
+    SEVERE_PRE_ECLAMPSIA: str = "severe_pre_eclampsia"
+    ECLAMPSIA: str = "eclampsia"
+
+
+HDP_SEVERITY = __HDPSeverity()
+# Severities of HDP cases, least to most severe
+HDP_CASE_SEVERITIES = (
+    HDP_SEVERITY.GESTATIONAL_HYPERTENSION,
+    HDP_SEVERITY.PRE_ECLAMPSIA,
+    HDP_SEVERITY.SEVERE_PRE_ECLAMPSIA,
+    HDP_SEVERITY.ECLAMPSIA,
+)
+
+# Dummy values from research PR #1989; to be replaced with real severity splits.
+HDP_PROBABILITY_PRE_ECLAMPSIA_GIVEN_GESTATIONAL_HYPERTENSION = 0.5
+HDP_PROBABILITY_SEVERE_GIVEN_PRE_ECLAMPSIA = 0.5
+HDP_PROBABILITY_ECLAMPSIA_GIVEN_SEVERE_PRE_ECLAMPSIA = 0.5
 
 
 # https://vivarium-research.readthedocs.io/en/latest/models/causes/maternal_disorders/gbd_2021_mncnh/postpartum_depression.html#id18

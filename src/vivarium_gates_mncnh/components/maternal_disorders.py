@@ -15,6 +15,10 @@ from vivarium_gates_mncnh.constants import data_keys
 from vivarium_gates_mncnh.constants.data_values import (
     COLUMNS,
     EARLY_POSTPARTUM_PERIOD,
+    HDP_PROBABILITY_ECLAMPSIA_GIVEN_SEVERE_PRE_ECLAMPSIA,
+    HDP_PROBABILITY_PRE_ECLAMPSIA_GIVEN_GESTATIONAL_HYPERTENSION,
+    HDP_PROBABILITY_SEVERE_GIVEN_PRE_ECLAMPSIA,
+    HDP_SEVERITY,
     HEMORRHAGE_SEVERITY,
     LATE_POSTPARTUM_PERIOD,
     PIPELINES,
@@ -404,6 +408,180 @@ class PostpartumHemorrhage(MaternalDisorder):
         severity = pd.Series(HEMORRHAGE_SEVERITY.MILD, index=got_disorder_idx)
         severity.loc[at_least_500ml_idx] = HEMORRHAGE_SEVERITY.MODERATE
         severity.loc[at_least_1l_idx] = HEMORRHAGE_SEVERITY.SEVERE
+
+        def _set_disorder(col: pd.Series) -> pd.Series:
+            result = col.copy()
+            result.loc[got_disorder_idx] = True
+            return result
+
+        def _set_severity(col: pd.Series) -> pd.Series:
+            result = col.copy()
+            result.loc[got_disorder_idx] = severity
+            return result
+
+        self.population_view.update(self.maternal_disorder, _set_disorder)
+        self.population_view.update(self.severity_column, _set_severity)
+
+
+class MaternalHypertensiveDisorders(MaternalDisorder):
+    """Assigns hypertensive disorders of pregnancy (HDP), with a severity, to full-term
+    births.
+
+    Cases walk down a severity cascade::
+
+        birth --incidence_risk--> gestational hypertension --p--> pre-eclampsia
+              --p--> severe pre-eclampsia --p--> eclampsia
+
+    Each case gets ``maternal_hypertensive_disorders`` set True and the most severe
+    level reached as its severity. Incidence is decided in the pregnancy band, but
+    this component never kills anyone: HDP deaths are resolved in the intrapartum
+    mortality pass, with the same case fatality rate for every severity.
+    """
+
+    @property
+    def configuration_defaults(self) -> dict:
+        return {
+            self.name: {
+                "data_sources": {
+                    "incidence_risk_data": self.load_incidence_risk,
+                    "probability_pre_eclampsia_data": (
+                        HDP_PROBABILITY_PRE_ECLAMPSIA_GIVEN_GESTATIONAL_HYPERTENSION
+                    ),
+                    "probability_severe_pre_eclampsia_data": (
+                        HDP_PROBABILITY_SEVERE_GIVEN_PRE_ECLAMPSIA
+                    ),
+                    "probability_eclampsia_data": (
+                        HDP_PROBABILITY_ECLAMPSIA_GIVEN_SEVERE_PRE_ECLAMPSIA
+                    ),
+                }
+            }
+        }
+
+    @property
+    def severity_column(self) -> str:
+        return COLUMNS.MATERNAL_HYPERTENSIVE_DISORDERS_SEVERITY
+
+    @property
+    def columns_created(self) -> list:
+        return [self.maternal_disorder, self.severity_column]
+
+    def __init__(self) -> None:
+        super().__init__(COLUMNS.MATERNAL_HYPERTENSIVE_DISORDERS)
+
+    @property
+    def incidence_risk_post_processors(self) -> list[AttributePostProcessor]:
+        # incidence / birth rate can exceed 1 in some age groups; keep it a probability.
+        return [_clip_to_probability]
+
+    def setup(self, builder: Builder) -> None:
+        super().setup(builder)
+
+        # Conditional probabilities along the severity cascade. Registered as
+        # pipelines so later interventions can target them, and clipped to [0, 1].
+        self.probability_pre_eclampsia_table = self.build_lookup_table(
+            builder, "probability_pre_eclampsia_data"
+        )
+        builder.value.register_attribute_producer(
+            PIPELINES.MATERNAL_HYPERTENSIVE_DISORDERS_PROBABILITY_PRE_ECLAMPSIA,
+            source=self.probability_pre_eclampsia_table,
+            preferred_post_processor=_clip_to_probability,
+            description="The probability that an HDP case reaches pre-eclampsia",
+        )
+        self.probability_severe_pre_eclampsia_table = self.build_lookup_table(
+            builder, "probability_severe_pre_eclampsia_data"
+        )
+        builder.value.register_attribute_producer(
+            PIPELINES.MATERNAL_HYPERTENSIVE_DISORDERS_PROBABILITY_SEVERE_PRE_ECLAMPSIA,
+            source=self.probability_severe_pre_eclampsia_table,
+            preferred_post_processor=_clip_to_probability,
+            description="The probability that a pre-eclampsia case becomes severe",
+        )
+        self.probability_eclampsia_table = self.build_lookup_table(
+            builder, "probability_eclampsia_data"
+        )
+        builder.value.register_attribute_producer(
+            PIPELINES.MATERNAL_HYPERTENSIVE_DISORDERS_PROBABILITY_ECLAMPSIA,
+            source=self.probability_eclampsia_table,
+            preferred_post_processor=_clip_to_probability,
+            description="The probability that a severe pre-eclampsia case reaches eclampsia",
+        )
+
+        builder.population.register_initializer(
+            self.initialize_severity_column,
+            columns=[self.severity_column],
+        )
+
+    def initialize_severity_column(self, pop_data: SimulantData) -> None:
+        self.population_view.initialize(
+            pd.DataFrame(
+                {self.severity_column: HDP_SEVERITY.NONE},
+                index=pop_data.index,
+            )
+        )
+
+    def on_time_step(self, event: Event) -> None:
+        if self._sim_step_name() != SIMULATION_EVENT_NAMES.MATERNAL_HYPERTENSIVE_DISORDERS:
+            return
+
+        # Partial-term pregnancies never get HDP.
+        pop = self.population_view.get(event.index, [COLUMNS.PREGNANCY_OUTCOME])
+        full_term = pop.loc[
+            pop[COLUMNS.PREGNANCY_OUTCOME].isin(
+                [PREGNANCY_OUTCOMES.STILLBIRTH_OUTCOME, PREGNANCY_OUTCOMES.LIVE_BIRTH_OUTCOME]
+            )
+        ].index
+
+        self._assign_outcomes(full_term)
+
+    def _assign_outcomes(self, eligible_idx: pd.Index) -> None:
+        """Assign HDP incidence and walk the cases down the severity cascade."""
+        # Any HDP (gestational hypertension or worse)
+        incidence_risk = self.population_view.get(
+            eligible_idx, self.incidence_risk_pipeline_name
+        )
+        got_disorder_idx = self.randomness.filter_for_probability(
+            eligible_idx,
+            incidence_risk,
+            f"got_{self.maternal_disorder}_choice",
+        )
+
+        # Pre-eclampsia among HDP cases
+        probability_pre_eclampsia = self.population_view.get(
+            got_disorder_idx,
+            PIPELINES.MATERNAL_HYPERTENSIVE_DISORDERS_PROBABILITY_PRE_ECLAMPSIA,
+        )
+        pre_eclampsia_idx = self.randomness.filter_for_probability(
+            got_disorder_idx,
+            probability_pre_eclampsia,
+            f"{self.maternal_disorder}_pre_eclampsia_choice",
+        )
+
+        # Severe pre-eclampsia among pre-eclampsia cases
+        probability_severe = self.population_view.get(
+            pre_eclampsia_idx,
+            PIPELINES.MATERNAL_HYPERTENSIVE_DISORDERS_PROBABILITY_SEVERE_PRE_ECLAMPSIA,
+        )
+        severe_idx = self.randomness.filter_for_probability(
+            pre_eclampsia_idx,
+            probability_severe,
+            f"{self.maternal_disorder}_severe_pre_eclampsia_choice",
+        )
+
+        # Eclampsia among severe pre-eclampsia cases
+        probability_eclampsia = self.population_view.get(
+            severe_idx,
+            PIPELINES.MATERNAL_HYPERTENSIVE_DISORDERS_PROBABILITY_ECLAMPSIA,
+        )
+        eclampsia_idx = self.randomness.filter_for_probability(
+            severe_idx,
+            probability_eclampsia,
+            f"{self.maternal_disorder}_eclampsia_choice",
+        )
+
+        severity = pd.Series(HDP_SEVERITY.GESTATIONAL_HYPERTENSION, index=got_disorder_idx)
+        severity.loc[pre_eclampsia_idx] = HDP_SEVERITY.PRE_ECLAMPSIA
+        severity.loc[severe_idx] = HDP_SEVERITY.SEVERE_PRE_ECLAMPSIA
+        severity.loc[eclampsia_idx] = HDP_SEVERITY.ECLAMPSIA
 
         def _set_disorder(col: pd.Series) -> pd.Series:
             result = col.copy()
