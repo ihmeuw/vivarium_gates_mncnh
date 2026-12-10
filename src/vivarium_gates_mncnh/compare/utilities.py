@@ -167,6 +167,8 @@ def in_label_order(data: Data) -> Data:
 def _in_level_order(data: Data) -> Data:
     """Put the levels of a multi-level index in order of their names, where it can."""
     names = list(data.index.names)
+    # Keep the level order when the names cannot set one: only one level (nothing
+    # to reorder), a level without a name, or levels that share a name.
     if len(names) < 2 or None in names or len(set(names)) < len(names):
         return data
     # A categorical sorts names of mixed types too.
