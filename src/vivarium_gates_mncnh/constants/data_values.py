@@ -704,7 +704,6 @@ ANEMIA_THRESHOLDS = [70, 100, 110]  # g/L, ascending: severe < moderate < mild
 ANEMIA_THRESHOLDS_NON_PREGNANCY = [80, 110, 120]  # g/L, ascending: severe < moderate < mild
 
 RESIDUAL_MATERNAL_DISORDER_CAUSE_NAMES = [
-    "maternal_hypertensive_disorders",  # 369
     "gestational_diabetes",  # 1118
     "peripartum_cardiomyopathy",  # 1119
     "other_direct_maternal_disorders_internal",  # 379
