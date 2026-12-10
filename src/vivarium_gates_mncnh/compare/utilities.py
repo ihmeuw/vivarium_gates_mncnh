@@ -193,27 +193,33 @@ def _get_level_values(index: pd.Index) -> list[pd.Index]:
 
 
 def _sorted_positions(keys: Iterable[pd.Index | pd.Series], length: int) -> np.ndarray:
-    """Return the positions that sort ``keys``, the first key first, with a stable sort.
+    """Return the row positions in sorted order: by the first key, then the next, and so on.
 
-    Once the keys read so far tell every position apart, later keys cannot
-    change the order, so they are not read. This keeps a frame with many
-    value columns, such as an artifact with many draws, fast to sort.
+    Rows in the same tie group are tied on every key read so far. Once every row
+    is in its own group, later keys cannot change the order, so they are not
+    read. This keeps a frame with many draw columns fast to sort.
     """
     codes: list[np.ndarray] = []
-    groups = np.zeros(length, dtype=np.int64)
+    tie_groups = np.zeros(length, dtype=np.int64)
     for key in keys:
-        if groups.max(initial=-1) + 1 == length:
+        rows_are_distinct = len(np.unique(tie_groups)) == length
+        if rows_are_distinct:
             break
         key_codes = _sort_codes(key)
         codes.append(key_codes)
-        groups = pd.factorize(groups * (key_codes.max(initial=0) + 1) + key_codes)[0]
+        # Rows stay tied only if they were tied before and have the same code.
+        pairs = pd.DataFrame({"group": tie_groups, "code": key_codes})
+        tie_groups = pairs.groupby(["group", "code"]).ngroup().to_numpy()
     if not codes:
+        # No key was needed (no rows, one row, or nothing to sort by), and
+        # np.lexsort cannot take an empty list.
         return np.arange(length)
+    # np.lexsort sorts by its last array first, so the first key goes last.
     return np.lexsort(codes[::-1])
 
 
 def _sort_codes(key: pd.Index | pd.Series) -> np.ndarray:
-    """Return integer codes that sort ``key`` by value, with missing values last.
+    """Return each value's rank among the key's distinct values, with missing values last.
 
     A categorical becomes its values first, so it sorts by value and not by the
     order of its categories. Values of mixed types still get one fixed order.
