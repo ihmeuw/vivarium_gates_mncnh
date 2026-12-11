@@ -6,12 +6,12 @@ from typing import Any
 import pandas as pd
 from vivarium.artifact import Artifact, ArtifactException
 
+from vivarium_gates_mncnh.compare.ordering import in_label_order
 from vivarium_gates_mncnh.compare.utilities import (
     READ_ERRORS,
     Comparison,
     ComparisonError,
     compare_items,
-    in_label_order,
     reraise_read_errors,
 )
 

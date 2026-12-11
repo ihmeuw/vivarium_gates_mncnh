@@ -18,8 +18,9 @@ from vivarium_gates_mncnh.compare import (
     compare_notebooks,
     compare_results,
 )
+from vivarium_gates_mncnh.compare.ordering import in_label_order
 from vivarium_gates_mncnh.compare.results import _load_shard
-from vivarium_gates_mncnh.compare.utilities import check_equality, in_label_order
+from vivarium_gates_mncnh.compare.utilities import check_equality
 
 
 def shard(measure: str, draw: int, value: float = 0.1) -> pd.DataFrame:
