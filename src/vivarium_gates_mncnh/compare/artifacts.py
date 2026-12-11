@@ -1,9 +1,12 @@
 """Compare two artifact files key by key."""
 
 from pathlib import Path
+from typing import Any
 
+import pandas as pd
 from vivarium.artifact import Artifact, ArtifactException
 
+from vivarium_gates_mncnh.compare.ordering import in_label_order
 from vivarium_gates_mncnh.compare.utilities import (
     READ_ERRORS,
     Comparison,
@@ -25,6 +28,11 @@ def compare_artifacts(reference: Path, candidate: Path) -> Comparison:
     were written, are ignored. The ``metadata.keyspace`` key is not compared,
     because the key set already covers it.
 
+    The row, column, and index level order of a frame or a series is ignored:
+    each side's data is put in a fixed order with ``in_label_order`` before it
+    is compared.
+    The order inside other ordered collections, such as lists, still counts.
+
     Raises
     ------
     ComparisonError
@@ -33,8 +41,22 @@ def compare_artifacts(reference: Path, candidate: Path) -> Comparison:
     return compare_items(
         reference=_open_artifact(reference, "reference"),
         candidate=_open_artifact(candidate, "candidate"),
-        load=lambda artifact, key: artifact.load(key),
+        load=_load_key,
     )
+
+
+def _load_key(artifact: Artifact, key: str) -> Any:
+    """Load one key's data from ``artifact``, with a frame or a series in a fixed order.
+
+    A frame or a series is passed through ``in_label_order``. Any other value is
+    returned as ``Artifact.load`` returns it.
+    """
+    data = artifact.load(key)
+    if isinstance(data, pd.DataFrame):
+        return in_label_order(data)
+    if isinstance(data, pd.Series):
+        return in_label_order(data)
+    return data
 
 
 def _open_artifact(path: Path, side: str) -> dict[str, Artifact]:
