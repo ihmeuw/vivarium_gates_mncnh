@@ -1,7 +1,6 @@
 """Put a frame or a series in a fixed order, so that its order is not compared."""
 
-from collections.abc import Iterable
-from itertools import chain
+from collections.abc import Sequence
 from typing import TypeVar
 
 import numpy as np
@@ -33,9 +32,7 @@ def in_label_order(data: Data) -> Data:
     """
     data = _in_level_order(data)
     if isinstance(data, pd.DataFrame):
-        data = data.iloc[
-            :, _sorted_positions(_get_level_values(data.columns), len(data.columns))
-        ]
+        data = _in_column_order(data)
     return _in_row_order(data)
 
 
@@ -50,17 +47,21 @@ def _in_level_order(data: Data) -> Data:
     return data.reorder_levels(list(pd.Categorical(names, ordered=True).categories))
 
 
+def _in_column_order(frame: pd.DataFrame) -> pd.DataFrame:
+    """Sort the columns by their labels, level by level for multi-level labels."""
+    label_keys = _get_level_values(frame.columns)
+    return frame.iloc[:, _sorted_positions(label_keys, len(frame.columns))]
+
+
 def _in_row_order(data: Data) -> Data:
     """Sort the rows by the index levels, then by the columns or the series values."""
     renumber = isinstance(data.index, pd.RangeIndex) and data.index.name is None
-    levels = [] if renumber else _get_level_values(data.index)
-    # A generator, so that only the columns the sort reads are built.
-    values: Iterable[pd.Series] = (
-        (data.iloc[:, position] for position in range(data.shape[1]))
-        if isinstance(data, pd.DataFrame)
-        else [data]
-    )
-    data = data.iloc[_sorted_positions(chain(levels, values), len(data))]
+    keys: list[pd.Index | pd.Series] = [] if renumber else list(_get_level_values(data.index))
+    if isinstance(data, pd.DataFrame):
+        keys += [data.iloc[:, position] for position in range(data.shape[1])]
+    else:
+        keys.append(data)
+    data = data.iloc[_sorted_positions(keys, len(data))]
     return data.reset_index(drop=True) if renumber else data
 
 
@@ -69,30 +70,17 @@ def _get_level_values(index: pd.Index) -> list[pd.Index]:
     return [index.get_level_values(level) for level in range(index.nlevels)]
 
 
-def _sorted_positions(keys: Iterable[pd.Index | pd.Series], length: int) -> np.ndarray:
-    """Return the row positions in sorted order: by the first key, then the next, and so on.
+def _sorted_positions(keys: Sequence[pd.Index | pd.Series], length: int) -> np.ndarray:
+    """Return the positions in sorted order: by the first key, then the next, and so on.
 
-    Rows in the same tie group are tied on every key read so far. Once every row
-    is in its own group, later keys cannot change the order, so they are not
-    read. This keeps a frame with many draw columns fast to sort.
+    Each key's codes go into one table, and pandas sorts the table by every
+    column. The table's default index holds the original positions.
     """
-    codes: list[np.ndarray] = []
-    tie_groups = np.zeros(length, dtype=np.int64)
-    for key in keys:
-        rows_are_distinct = len(np.unique(tie_groups)) == length
-        if rows_are_distinct:
-            break
-        key_codes = _sort_codes(key)
-        codes.append(key_codes)
-        # Rows stay tied only if they were tied before and have the same code.
-        pairs = pd.DataFrame({"group": tie_groups, "code": key_codes})
-        tie_groups = pairs.groupby(["group", "code"]).ngroup().to_numpy()
-    if not codes:
-        # No key was needed (no rows, one row, or nothing to sort by), and
-        # np.lexsort cannot take an empty list.
+    if not keys:
+        # Nothing to sort by, such as a frame with no columns and no index labels.
         return np.arange(length)
-    # np.lexsort sorts by its last array first, so the first key goes last.
-    return np.lexsort(codes[::-1])
+    table = pd.DataFrame({position: _sort_codes(key) for position, key in enumerate(keys)})
+    return table.sort_values(by=list(table.columns), kind="stable").index.to_numpy()
 
 
 def _sort_codes(key: pd.Index | pd.Series) -> np.ndarray:
