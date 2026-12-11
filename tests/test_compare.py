@@ -1135,3 +1135,15 @@ def test_in_label_order_puts_mixed_type_level_names_in_one_order() -> None:
 def test_in_label_order_keeps_frames_with_nothing_to_sort(frame: pd.DataFrame) -> None:
     """An empty frame, a one-row frame, or a frame with no sort keys comes back unchanged."""
     assert check_equality(in_label_order(frame), frame)
+
+
+def test_in_label_order_sorts_multi_level_column_labels_level_by_level() -> None:
+    """Columns with multi-level labels are sorted by the first level, then the next."""
+    columns = pd.MultiIndex.from_tuples(
+        [("draw", 1), ("age", 0), ("draw", 0), ("age", 1)], names=["kind", "number"]
+    )
+    frame = pd.DataFrame([[0.4, 0.1, 0.3, 0.2]], columns=columns)
+    result = in_label_order(frame)
+    assert list(result.columns) == [("age", 0), ("age", 1), ("draw", 0), ("draw", 1)]
+    assert result.iloc[0].tolist() == [0.1, 0.2, 0.3, 0.4]
+    assert check_equality(in_label_order(frame.iloc[:, [2, 0, 3, 1]]), result)
