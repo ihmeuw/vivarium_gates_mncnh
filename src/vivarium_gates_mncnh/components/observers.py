@@ -29,6 +29,8 @@ from vivarium_gates_mncnh.constants.data_values import (
     DAYS_PER_YEAR,
     DELIVERY_FACILITY_TYPES,
     EARLY_POSTPARTUM_END_DAYS,
+    HDP_CASE_SEVERITIES,
+    HDP_SEVERITY,
     HEMORRHAGE_CASE_SEVERITIES,
     HEMORRHAGE_CAUSES,
     HEMORRHAGE_SEVERITY,
@@ -509,12 +511,15 @@ class BurdenObserver(PublicHealthObserver):
 
 
 class MaternalDisordersBurdenObserver(BurdenObserver):
+    # HDP YLDs are not modeled yet, so HDP has no YLD data or output.
+    CAUSES_WITHOUT_YLDS = {COLUMNS.MATERNAL_HYPERTENSIVE_DISORDERS}
+
     @property
     def configuration_defaults(self) -> dict[str, Any]:
         non_hemorrhage_sources = {
             f"{cause}_ylds": partial(self.load_ylds_per_case, cause=cause)
             for cause in self.burden_disorders
-            if cause not in HEMORRHAGE_CAUSES
+            if cause not in HEMORRHAGE_CAUSES and cause not in self.CAUSES_WITHOUT_YLDS
         }
         hemorrhage_sources = {
             "hemorrhage_ylds_300_to_500ml": MATERNAL_HEMORRHAGE.YLDS_PER_CASE_300_TO_500ML,
@@ -544,7 +549,7 @@ class MaternalDisordersBurdenObserver(BurdenObserver):
         self.yld_lookup_tables = {
             cause: self.build_lookup_table(builder, f"{cause}_ylds")
             for cause in self.burden_disorders
-            if cause not in HEMORRHAGE_CAUSES
+            if cause not in HEMORRHAGE_CAUSES and cause not in self.CAUSES_WITHOUT_YLDS
         }
         # Per-case YLD lookup tables for each PPH blood-loss severity category.
         self.hemorrhage_yld_lookup_tables = {
@@ -571,10 +576,22 @@ class MaternalDisordersBurdenObserver(BurdenObserver):
             excluded_categories=[HEMORRHAGE_SEVERITY.NONE],
             requires_attributes=[COLUMNS.POSTPARTUM_HEMORRHAGE_SEVERITY],
         )
+        # HDP severity stratification, applied only to the HDP outputs. "none"
+        # is declared and excluded so every column value maps to a category.
+        builder.results.register_stratification(
+            name=COLUMNS.MATERNAL_HYPERTENSIVE_DISORDERS_SEVERITY,
+            categories=[*HDP_CASE_SEVERITIES, HDP_SEVERITY.NONE],
+            excluded_categories=[HDP_SEVERITY.NONE],
+            requires_attributes=[COLUMNS.MATERNAL_HYPERTENSIVE_DISORDERS_SEVERITY],
+        )
         for cause in self.burden_disorders:
             additional_stratifications = list(self.configuration.include)
             if cause in HEMORRHAGE_CAUSES:
                 additional_stratifications.append(COLUMNS.POSTPARTUM_HEMORRHAGE_SEVERITY)
+            if cause == COLUMNS.MATERNAL_HYPERTENSIVE_DISORDERS:
+                additional_stratifications.append(
+                    COLUMNS.MATERNAL_HYPERTENSIVE_DISORDERS_SEVERITY
+                )
             self.register_adding_observation(
                 builder=builder,
                 name=f"{cause}_counts",
@@ -584,6 +601,8 @@ class MaternalDisordersBurdenObserver(BurdenObserver):
                 excluded_stratifications=self.configuration.exclude,
                 to_observe=self.to_observe,
             )
+            if cause in self.CAUSES_WITHOUT_YLDS:
+                continue
             self.register_adding_observation(
                 builder=builder,
                 name=f"{cause}_ylds",
@@ -594,6 +613,41 @@ class MaternalDisordersBurdenObserver(BurdenObserver):
                 to_observe=self.to_observe,
                 aggregator=partial(self.calculate_ylds, cause=cause),
             )
+        self.register_hdp_burden_observations(builder)
+
+    def register_hdp_burden_observations(self, builder: Builder) -> None:
+        """HDP deaths and YLLs by severity. These are a subset of the shared
+        disorder deaths and YLLs (the HDP cause_of_death row)."""
+        hdp = COLUMNS.MATERNAL_HYPERTENSIVE_DISORDERS
+        hdp_death_filter = (
+            f"{self.alive_column} == False & {self.cause_of_death_column} == '{hdp}'"
+        )
+        additional_stratifications = self.configuration.include + [
+            COLUMNS.MATERNAL_HYPERTENSIVE_DISORDERS_SEVERITY
+        ]
+        self.register_adding_observation(
+            builder=builder,
+            name=f"{hdp}_deaths",
+            pop_filter=hdp_death_filter,
+            requires_attributes=[self.alive_column, self.cause_of_death_column],
+            additional_stratifications=additional_stratifications,
+            excluded_stratifications=self.configuration.exclude + self.excluded_causes,
+            to_observe=self.to_observe,
+        )
+        self.register_adding_observation(
+            builder=builder,
+            name=f"{hdp}_ylls",
+            pop_filter=hdp_death_filter,
+            requires_attributes=[
+                self.alive_column,
+                self.cause_of_death_column,
+                self.ylls_column,
+            ],
+            additional_stratifications=additional_stratifications,
+            excluded_stratifications=self.configuration.exclude + self.excluded_causes,
+            to_observe=self.to_observe,
+            aggregator=self.calculate_ylls,
+        )
 
     def to_observe(self, event: Event) -> bool:
         return self._sim_step_name() == SIMULATION_EVENT_NAMES.MORTALITY

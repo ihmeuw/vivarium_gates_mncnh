@@ -18,6 +18,7 @@ components:
             - MaternalDisorder("maternal_obstructed_labor_and_uterine_rupture")
             - MaternalDisorder("maternal_sepsis_and_other_maternal_infections")
             - PostpartumHemorrhage()
+            - MaternalHypertensiveDisorders()
             - ResidualMaternalDisorders()
             - AbortionMiscarriageEctopicPregnancy()
             - MaternalDisordersBurden()
@@ -87,7 +88,7 @@ components:
 configuration:
     input_data:
         input_draw_number: 60
-        artifact_path: "/mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/artifacts/emotive_with_live_hemoglobin_sd/ethiopia.hdf"
+        artifact_path: "/mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/artifacts/hdp_dummy/ethiopia.hdf"
     interpolation:
         order: 0
         extrapolate: True
@@ -108,6 +109,7 @@ configuration:
             - 'later_pregnancy_visit_timing'
             - 'ultrasound'
             - 'abortion_miscarriage_ectopic_pregnancy'
+            - 'maternal_hypertensive_disorders'
             - 'antepartum_maternal_disorders_mortality'
             - 'delivery_facility'
             - 'azithromycin_access'
