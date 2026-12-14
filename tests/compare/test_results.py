@@ -8,8 +8,8 @@ import pyarrow.parquet as pq
 import pytest
 
 from vivarium_gates_mncnh.compare import Comparison, ComparisonError, compare_results
+from vivarium_gates_mncnh.compare.equality import check_equality
 from vivarium_gates_mncnh.compare.results import _load_shard
-from vivarium_gates_mncnh.compare.utilities import check_equality
 
 from .helpers import (
     SHARDS,
