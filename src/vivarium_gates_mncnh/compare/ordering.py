@@ -50,7 +50,7 @@ def _in_level_order(data: Data) -> Data:
 def _in_column_order(frame: pd.DataFrame) -> pd.DataFrame:
     """Sort the columns by their labels, level by level for multi-level labels."""
     label_keys = _get_level_values(frame.columns)
-    return frame.iloc[:, _sorted_positions(label_keys, len(frame.columns))]
+    return frame.iloc[:, _sorted_positions(label_keys)]
 
 
 def _in_row_order(data: Data) -> Data:
@@ -61,7 +61,7 @@ def _in_row_order(data: Data) -> Data:
         keys += [data.iloc[:, position] for position in range(data.shape[1])]
     else:
         keys.append(data)
-    data = data.iloc[_sorted_positions(keys, len(data))]
+    data = data.iloc[_sorted_positions(keys)]
     return data.reset_index(drop=True) if renumber else data
 
 
@@ -70,15 +70,12 @@ def _get_level_values(index: pd.Index) -> list[pd.Index]:
     return [index.get_level_values(level) for level in range(index.nlevels)]
 
 
-def _sorted_positions(keys: Sequence[pd.Index | pd.Series], length: int) -> np.ndarray:
+def _sorted_positions(keys: Sequence[pd.Index | pd.Series]) -> np.ndarray:
     """Return the positions in sorted order: by the first key, then the next, and so on.
 
     Each key's codes go into one table, and pandas sorts the table by every
     column. The table's default index holds the original positions.
     """
-    if not keys:
-        # Nothing to sort by, such as a frame with no columns and no index labels.
-        return np.arange(length)
     table = pd.DataFrame({position: _sort_codes(key) for position, key in enumerate(keys)})
     return table.sort_values(by=list(table.columns), kind="stable").index.to_numpy()
 
