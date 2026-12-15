@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from vivarium_gates_mncnh.compare.ordering import in_label_order
+from vivarium_gates_mncnh.compare.sorting import in_label_order
 from vivarium_gates_mncnh.compare.utilities import check_equality
 
 from .helpers import (
