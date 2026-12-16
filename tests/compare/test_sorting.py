@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from vivarium_gates_mncnh.compare.equality import check_equality
-from vivarium_gates_mncnh.compare.ordering import in_label_order
+from vivarium_gates_mncnh.compare.sorting import in_label_order
 
 from .helpers import (
     in_other_order,
