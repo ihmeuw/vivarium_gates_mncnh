@@ -513,6 +513,9 @@ class BurdenObserver(PublicHealthObserver):
 class MaternalDisordersBurdenObserver(BurdenObserver):
     # HDP YLDs are not modeled yet, so HDP has no YLD data or output.
     CAUSES_WITHOUT_YLDS = {COLUMNS.MATERNAL_HYPERTENSIVE_DISORDERS}
+    # Causes that also get their own deaths and YLLs, stratified by severity. These
+    # are a subset of the shared disorder deaths and YLLs.
+    CAUSES_WITH_SEVERITY_BURDEN = {COLUMNS.MATERNAL_HYPERTENSIVE_DISORDERS}
 
     @property
     def configuration_defaults(self) -> dict[str, Any]:
@@ -601,53 +604,47 @@ class MaternalDisordersBurdenObserver(BurdenObserver):
                 excluded_stratifications=self.configuration.exclude,
                 to_observe=self.to_observe,
             )
-            if cause in self.CAUSES_WITHOUT_YLDS:
-                continue
-            self.register_adding_observation(
-                builder=builder,
-                name=f"{cause}_ylds",
-                pop_filter=f"{cause} == True",
-                requires_attributes=[cause],
-                additional_stratifications=additional_stratifications,
-                excluded_stratifications=self.configuration.exclude,
-                to_observe=self.to_observe,
-                aggregator=partial(self.calculate_ylds, cause=cause),
-            )
-        self.register_hdp_burden_observations(builder)
-
-    def register_hdp_burden_observations(self, builder: Builder) -> None:
-        """HDP deaths and YLLs by severity. These are a subset of the shared
-        disorder deaths and YLLs (the HDP cause_of_death row)."""
-        hdp = COLUMNS.MATERNAL_HYPERTENSIVE_DISORDERS
-        hdp_death_filter = (
-            f"{self.alive_column} == False & {self.cause_of_death_column} == '{hdp}'"
-        )
-        additional_stratifications = self.configuration.include + [
-            COLUMNS.MATERNAL_HYPERTENSIVE_DISORDERS_SEVERITY
-        ]
-        self.register_adding_observation(
-            builder=builder,
-            name=f"{hdp}_deaths",
-            pop_filter=hdp_death_filter,
-            requires_attributes=[self.alive_column, self.cause_of_death_column],
-            additional_stratifications=additional_stratifications,
-            excluded_stratifications=self.configuration.exclude + self.excluded_causes,
-            to_observe=self.to_observe,
-        )
-        self.register_adding_observation(
-            builder=builder,
-            name=f"{hdp}_ylls",
-            pop_filter=hdp_death_filter,
-            requires_attributes=[
-                self.alive_column,
-                self.cause_of_death_column,
-                self.ylls_column,
-            ],
-            additional_stratifications=additional_stratifications,
-            excluded_stratifications=self.configuration.exclude + self.excluded_causes,
-            to_observe=self.to_observe,
-            aggregator=self.calculate_ylls,
-        )
+            if cause not in self.CAUSES_WITHOUT_YLDS:
+                self.register_adding_observation(
+                    builder=builder,
+                    name=f"{cause}_ylds",
+                    pop_filter=f"{cause} == True",
+                    requires_attributes=[cause],
+                    additional_stratifications=additional_stratifications,
+                    excluded_stratifications=self.configuration.exclude,
+                    to_observe=self.to_observe,
+                    aggregator=partial(self.calculate_ylds, cause=cause),
+                )
+            if cause in self.CAUSES_WITH_SEVERITY_BURDEN:
+                death_filter = (
+                    f"{self.alive_column} == False"
+                    f" & {self.cause_of_death_column} == '{cause}'"
+                )
+                self.register_adding_observation(
+                    builder=builder,
+                    name=f"{cause}_deaths",
+                    pop_filter=death_filter,
+                    requires_attributes=[self.alive_column, self.cause_of_death_column],
+                    additional_stratifications=additional_stratifications,
+                    excluded_stratifications=self.configuration.exclude
+                    + self.excluded_causes,
+                    to_observe=self.to_observe,
+                )
+                self.register_adding_observation(
+                    builder=builder,
+                    name=f"{cause}_ylls",
+                    pop_filter=death_filter,
+                    requires_attributes=[
+                        self.alive_column,
+                        self.cause_of_death_column,
+                        self.ylls_column,
+                    ],
+                    additional_stratifications=additional_stratifications,
+                    excluded_stratifications=self.configuration.exclude
+                    + self.excluded_causes,
+                    to_observe=self.to_observe,
+                    aggregator=self.calculate_ylls,
+                )
 
     def to_observe(self, event: Event) -> bool:
         return self._sim_step_name() == SIMULATION_EVENT_NAMES.MORTALITY

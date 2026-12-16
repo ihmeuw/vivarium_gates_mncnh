@@ -274,26 +274,30 @@ class ResidualMaternalDisorders(MaternalDisorder):
 
 
 class SeverityStep(NamedTuple):
-    """One step down a severity cascade, taken by cases that passed the step before."""
+    """One step down a severity cascade, taken by cases that passed the step before.
 
-    data_source: str
-    """Configuration data-source key for the step's conditional probability."""
+    The first step is incidence: it draws among all eligible simulants.
+    """
+
     pipeline: str
-    """Name of the pipeline that exposes the conditional probability."""
-    description: str
-    """Pipeline description."""
-    choice_name: str
-    """The randomness key is ``{maternal_disorder}_{choice_name}_choice``."""
+    """Name of the pipeline that gives the step's probability."""
+    randomness_key: str
+    """Key for the step's random draw."""
     severity: str
     """Severity a case gets when it passes this step."""
+    data_source: str | None = None
+    """Configuration data-source key for the probability. None when another
+    class registers the pipeline, as the parent does for incidence."""
+    description: str | None = None
+    """Pipeline description, used when this class registers the pipeline."""
 
 
 class MaternalDisorderWithSeverity(MaternalDisorder):
     """A full-term maternal disorder whose cases walk down a severity cascade.
 
-    Incidence picks the cases, and each case starts at ``any_case_severity``. Then
-    each step in ``severity_steps`` draws among the cases that passed the step
-    before, and a case that passes takes that step's severity. Each step
+    Each step in ``severity_steps`` draws among the simulants that passed the step
+    before, and a simulant that passes takes that step's severity. The first step
+    is incidence, so every simulant that passes it is a case. Each step
     probability is its own pipeline so interventions can target it. Incidence
     risk and step probabilities are clipped to [0, 1] so modifiers cannot push
     them out of range.
@@ -305,12 +309,10 @@ class MaternalDisorderWithSeverity(MaternalDisorder):
     """State-table column that holds the case severity."""
     no_severity: str
     """Severity for simulants without a case."""
-    any_case_severity: str
-    """Severity every case starts at."""
     event_name: str
     """Simulation event on which cases are assigned."""
     severity_steps: tuple[SeverityStep, ...]
-    """Cascade steps, from least to most severe."""
+    """Cascade steps, from incidence to the most severe level."""
 
     @property
     def columns_created(self) -> list[str]:
@@ -323,7 +325,13 @@ class MaternalDisorderWithSeverity(MaternalDisorder):
     def setup(self, builder: Builder) -> None:
         super().setup(builder)
 
+        if self.severity_steps[0].pipeline != self.incidence_risk_pipeline_name:
+            raise ValueError(
+                f"The first severity step of {self.name} must use its incidence pipeline."
+            )
         for step in self.severity_steps:
+            if step.data_source is None:
+                continue
             builder.value.register_attribute_producer(
                 step.pipeline,
                 source=self.build_lookup_table(builder, step.data_source),
@@ -359,28 +367,20 @@ class MaternalDisorderWithSeverity(MaternalDisorder):
         self._assign_outcomes(full_term)
 
     def _assign_outcomes(self, eligible_idx: pd.Index) -> None:
-        """Assign incidence and walk the cases down the severity cascade."""
-        incidence_risk = self.population_view.get(
-            eligible_idx, self.incidence_risk_pipeline_name
-        )
-        got_disorder_idx = self.randomness.filter_for_probability(
-            eligible_idx,
-            incidence_risk,
-            f"got_{self.maternal_disorder}_choice",
-        )
-
-        severity = pd.Series(self.any_case_severity, index=got_disorder_idx)
-        # Each step draws only among the cases that passed the step before, and a
-        # pass overwrites the severity with the more severe level.
-        reached_idx = got_disorder_idx
+        """Walk the eligible simulants down the cascade, from incidence on."""
+        # Each step draws only among the simulants that passed the step before, and
+        # a pass overwrites the severity with the more severe level.
+        severity = pd.Series(np.nan, index=eligible_idx, dtype=object)
+        reached_idx = eligible_idx
         for step in self.severity_steps:
             probability = self.population_view.get(reached_idx, step.pipeline)
             reached_idx = self.randomness.filter_for_probability(
-                reached_idx,
-                probability,
-                f"{self.maternal_disorder}_{step.choice_name}_choice",
+                reached_idx, probability, step.randomness_key
             )
             severity.loc[reached_idx] = step.severity
+        # Simulants who failed the incidence step have no severity.
+        severity = severity.dropna()
+        got_disorder_idx = severity.index
 
         def _set_disorder(col: pd.Series) -> pd.Series:
             result = col.copy()
@@ -419,25 +419,29 @@ class PostpartumHemorrhage(MaternalDisorderWithSeverity):
 
     severity_column = COLUMNS.POSTPARTUM_HEMORRHAGE_SEVERITY
     no_severity = HEMORRHAGE_SEVERITY.NONE
-    # Every 300 mL+ case.
-    any_case_severity = HEMORRHAGE_SEVERITY.MILD
     event_name = SIMULATION_EVENT_NAMES.POSTPARTUM_HEMORRHAGE
     severity_steps = (
+        # 300 mL+ among full-term births: every case
+        SeverityStep(
+            pipeline=PIPELINES.POSTPARTUM_HEMORRHAGE_INCIDENCE_RISK,
+            randomness_key="got_postpartum_hemorrhage_choice",
+            severity=HEMORRHAGE_SEVERITY.MILD,
+        ),
         # 500 mL+ among 300 mL+ cases
         SeverityStep(
-            data_source="probability_500ml_given_300ml_data",
             pipeline=PIPELINES.POSTPARTUM_HEMORRHAGE_PROBABILITY_500ML_GIVEN_300ML,
-            description="The probability that a 300 mL+ postpartum hemorrhage reaches 500 mL+",
-            choice_name="500ml",
+            randomness_key="postpartum_hemorrhage_500ml_choice",
             severity=HEMORRHAGE_SEVERITY.MODERATE,
+            data_source="probability_500ml_given_300ml_data",
+            description="The probability that a 300 mL+ postpartum hemorrhage reaches 500 mL+",
         ),
         # 1 L+ among 500 mL+ cases
         SeverityStep(
-            data_source="probability_1l_given_500ml_data",
             pipeline=PIPELINES.POSTPARTUM_HEMORRHAGE_PROBABILITY_1L_GIVEN_500ML,
-            description="The probability that a 500 mL+ postpartum hemorrhage reaches 1 L+",
-            choice_name="1l",
+            randomness_key="postpartum_hemorrhage_1l_choice",
             severity=HEMORRHAGE_SEVERITY.SEVERE,
+            data_source="probability_1l_given_500ml_data",
+            description="The probability that a 500 mL+ postpartum hemorrhage reaches 1 L+",
         ),
     )
 
@@ -480,33 +484,37 @@ class MaternalHypertensiveDisorders(MaternalDisorderWithSeverity):
 
     severity_column = COLUMNS.MATERNAL_HYPERTENSIVE_DISORDERS_SEVERITY
     no_severity = HDP_SEVERITY.NONE
-    # Every HDP case is at least gestational hypertension.
-    any_case_severity = HDP_SEVERITY.GESTATIONAL_HYPERTENSION
     event_name = SIMULATION_EVENT_NAMES.MATERNAL_HYPERTENSIVE_DISORDERS
     severity_steps = (
+        # HDP among full-term births: every case is at least gestational hypertension
+        SeverityStep(
+            pipeline=PIPELINES.MATERNAL_HYPERTENSIVE_DISORDERS_INCIDENCE_RISK,
+            randomness_key="got_maternal_hypertensive_disorders_choice",
+            severity=HDP_SEVERITY.GESTATIONAL_HYPERTENSION,
+        ),
         # Pre-eclampsia among HDP cases
         SeverityStep(
-            data_source="probability_pre_eclampsia_data",
             pipeline=PIPELINES.MATERNAL_HYPERTENSIVE_DISORDERS_PROBABILITY_PRE_ECLAMPSIA,
-            description="The probability that an HDP case reaches pre-eclampsia",
-            choice_name="pre_eclampsia",
+            randomness_key="maternal_hypertensive_disorders_pre_eclampsia_choice",
             severity=HDP_SEVERITY.PRE_ECLAMPSIA,
+            data_source="probability_pre_eclampsia_data",
+            description="The probability that an HDP case reaches pre-eclampsia",
         ),
         # Severe pre-eclampsia among pre-eclampsia cases
         SeverityStep(
-            data_source="probability_severe_pre_eclampsia_data",
             pipeline=PIPELINES.MATERNAL_HYPERTENSIVE_DISORDERS_PROBABILITY_SEVERE_PRE_ECLAMPSIA,
-            description="The probability that a pre-eclampsia case becomes severe",
-            choice_name="severe_pre_eclampsia",
+            randomness_key="maternal_hypertensive_disorders_severe_pre_eclampsia_choice",
             severity=HDP_SEVERITY.SEVERE_PRE_ECLAMPSIA,
+            data_source="probability_severe_pre_eclampsia_data",
+            description="The probability that a pre-eclampsia case becomes severe",
         ),
         # Eclampsia among severe pre-eclampsia cases
         SeverityStep(
-            data_source="probability_eclampsia_data",
             pipeline=PIPELINES.MATERNAL_HYPERTENSIVE_DISORDERS_PROBABILITY_ECLAMPSIA,
-            description="The probability that a severe pre-eclampsia case reaches eclampsia",
-            choice_name="eclampsia",
+            randomness_key="maternal_hypertensive_disorders_eclampsia_choice",
             severity=HDP_SEVERITY.ECLAMPSIA,
+            data_source="probability_eclampsia_data",
+            description="The probability that a severe pre-eclampsia case reaches eclampsia",
         ),
     )
 
