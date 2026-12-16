@@ -32,7 +32,8 @@ def check_equality(
     in the same place on both sides. For a pyarrow float dtype, a missing value
     and NaN are different values at any tolerance. For other float dtypes, they
     are the same value. A series must also have the same name, and
-    a float series gets the tolerance when ``tolerance_columns`` is ``None``.
+    a float series gets the tolerance when ``tolerance_columns`` is ``None`` or
+    holds its name.
 
     A float, alone or inside a dict, list, or tuple, is compared with
     ``_within_tolerance``. A dict must have the same keys, and a list or tuple
@@ -51,8 +52,8 @@ def check_equality(
     rtol, atol
         The relative and absolute tolerance. See ``_within_tolerance``.
     tolerance_columns
-        The labels of the frame columns that get the tolerance. ``None`` means
-        every float column.
+        The labels of the frame columns, or the names of the series, that get the
+        tolerance. ``None`` means every float column and every float series.
     """
     if type(reference) is not type(candidate):
         return False
@@ -73,7 +74,8 @@ def check_equality(
                 candidate=candidate,
                 rtol=rtol,
                 atol=atol,
-                use_tolerance=tolerance_columns is None,
+                use_tolerance=tolerance_columns is None
+                or reference.name in tolerance_columns,
             )
         )
     return _values_equal(reference=reference, candidate=candidate, rtol=rtol, atol=atol)

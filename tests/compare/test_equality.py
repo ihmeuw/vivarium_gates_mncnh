@@ -247,9 +247,10 @@ def test_check_equality_float_series_within_tolerance() -> None:
     assert not check_equality(series, moved.rename_axis(["age", "sex_id"]), rtol=1e-12)
     assert not check_equality(series, moved.rename(index={"Male": "male"}), rtol=1e-12)
 
-    # With tolerance_columns set, a series gets no tolerance, even if the list holds its name.
-    for columns in ([], ["value"]):
-        assert not check_equality(series, moved, rtol=1e-12, tolerance_columns=columns)
+    # With tolerance_columns set, a series gets the tolerance only if the list holds its name.
+    assert check_equality(series, moved, rtol=1e-12, tolerance_columns=["value"])
+    assert not check_equality(series, moved, rtol=1e-12, tolerance_columns=[])
+    assert not check_equality(series, moved, rtol=1e-12, tolerance_columns=["other"])
 
 
 def test_check_equality_single_float_within_tolerance() -> None:
