@@ -24,6 +24,8 @@ not HDF. ``Artifact`` raises a ``TypeError`` for an HDF file that pandas wrote.
 
 Source = TypeVar("Source")
 
+DEFAULT_RTOL = 1e-12
+
 
 class ComparisonError(Exception):
     """The inputs cannot be compared.

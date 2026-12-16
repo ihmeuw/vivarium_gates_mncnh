@@ -4,9 +4,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from vivarium_gates_mncnh.compare.equality import DEFAULT_ATOL, DEFAULT_RTOL
 from vivarium_gates_mncnh.compare.sorting import in_label_order
-from vivarium_gates_mncnh.compare.utilities import Comparison, compare_items, find_files
+from vivarium_gates_mncnh.compare.utilities import (
+    DEFAULT_RTOL,
+    Comparison,
+    compare_items,
+    find_files,
+)
 
 RESULTS_PATTERN = "*/*.parquet"
 
@@ -20,7 +24,7 @@ def compare_results(
     candidate: Path,
     *,
     rtol: float = DEFAULT_RTOL,
-    atol: float = DEFAULT_ATOL,
+    atol: float = 0.0,
 ) -> Comparison:
     """Compare the measure files in two psimulate results directories.
 
@@ -38,7 +42,7 @@ def compare_results(
     ``pd.read_parquet`` does not show, such as compression, row groups, or
     string width, are ignored.
 
-    The defaults are ``DEFAULT_RTOL`` (1e-12) and ``DEFAULT_ATOL`` (0). A
+    ``rtol`` defaults to ``DEFAULT_RTOL`` (1e-12) and ``atol`` to 0. A
     candidate value ``c`` is equal to its reference value ``r`` when
     ``|c - r| <= atol + rtol * |r|``, so the reference value sets the scale.
 

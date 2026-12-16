@@ -5,9 +5,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-DEFAULT_RTOL = 1e-12
-DEFAULT_ATOL = 0.0
-
 
 def check_equality(
     reference: Any,

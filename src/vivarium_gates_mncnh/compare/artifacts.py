@@ -6,9 +6,9 @@ from typing import Any
 import pandas as pd
 from vivarium.artifact import Artifact, ArtifactException
 
-from vivarium_gates_mncnh.compare.equality import DEFAULT_ATOL, DEFAULT_RTOL
 from vivarium_gates_mncnh.compare.sorting import in_label_order
 from vivarium_gates_mncnh.compare.utilities import (
+    DEFAULT_RTOL,
     READ_ERRORS,
     Comparison,
     ComparisonError,
@@ -25,7 +25,7 @@ def compare_artifacts(
     candidate: Path,
     *,
     rtol: float = DEFAULT_RTOL,
-    atol: float = DEFAULT_ATOL,
+    atol: float = 0.0,
 ) -> Comparison:
     """Compare the keys in two artifact files. The file names can differ.
 
@@ -41,7 +41,7 @@ def compare_artifacts(
     exactly equal. Pass ``rtol=0`` and ``atol=0`` for exact equality. See
     ``check_equality``.
 
-    The defaults are ``DEFAULT_RTOL`` (1e-12) and ``DEFAULT_ATOL`` (0). A
+    ``rtol`` defaults to ``DEFAULT_RTOL`` (1e-12) and ``atol`` to 0. A
     candidate value ``c`` is equal to its reference value ``r`` when
     ``|c - r| <= atol + rtol * |r|``, so the reference value sets the scale.
 
