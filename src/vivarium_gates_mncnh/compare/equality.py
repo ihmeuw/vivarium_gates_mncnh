@@ -66,17 +66,12 @@ def check_equality(
             tolerance_columns=tolerance_columns,
         )
     if isinstance(reference, pd.Series):
-        return (
-            reference.name == candidate.name
-            and _labels_equal(reference=reference, candidate=candidate)
-            and _series_equal(
-                reference=reference,
-                candidate=candidate,
-                rtol=rtol,
-                atol=atol,
-                use_tolerance=tolerance_columns is None
-                or reference.name in tolerance_columns,
-            )
+        return _series_equal(
+            reference=reference,
+            candidate=candidate,
+            rtol=rtol,
+            atol=atol,
+            tolerance_columns=tolerance_columns,
         )
     return _values_equal(reference=reference, candidate=candidate, rtol=rtol, atol=atol)
 
@@ -128,16 +123,22 @@ def _series_equal(
     *,
     rtol: float,
     atol: float,
-    use_tolerance: bool,
+    tolerance_columns: list[Any] | None,
 ) -> bool:
-    """Whether two series with equal labels have the same dtype and equal values.
+    """Whether two series are equal, with the tolerance for a float series.
 
-    A float series, numpy or nullable, gets the tolerance when ``use_tolerance``
-    is set. Any other series must be exactly equal, with NaN in the same place
+    The names, index labels, and dtypes must be equal. A float series, numpy or
+    nullable, gets the tolerance when ``tolerance_columns`` is ``None`` or holds
+    its name. Any other series must be exactly equal, with NaN in the same place
     equal.
     """
-    if reference.dtype != candidate.dtype:
+    if not (
+        reference.name == candidate.name
+        and _labels_equal(reference=reference, candidate=candidate)
+        and reference.dtype == candidate.dtype
+    ):
         return False
+    use_tolerance = tolerance_columns is None or reference.name in tolerance_columns
     if pd.api.types.is_float_dtype(reference.dtype) and use_tolerance:
         return _floats_equal(reference=reference, candidate=candidate, rtol=rtol, atol=atol)
     return reference.equals(candidate)
