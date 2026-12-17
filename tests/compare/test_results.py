@@ -8,11 +8,15 @@ import pyarrow.parquet as pq
 import pytest
 
 from vivarium_gates_mncnh.compare import Comparison, ComparisonError, compare_results
+from vivarium_gates_mncnh.compare.equality import check_equality
 from vivarium_gates_mncnh.compare.results import _load_shard
-from vivarium_gates_mncnh.compare.utilities import check_equality
 
 from .helpers import (
+    BAD_TOLERANCES,
     SHARDS,
+    above_tolerance,
+    below_tolerance,
+    floats_below_tolerance,
     same_bytes,
     shard,
     shard_in_other_order,
@@ -64,7 +68,7 @@ def test_results_same_content_with_other_metadata(reference: Path, tmp_path: Pat
 def test_results_one_value_differs_with_other_metadata(
     reference: Path, tmp_path: Path
 ) -> None:
-    changed = shard("deaths", 1, value=np.nextafter(0.1, 1.0))
+    changed = shard("deaths", 1, value=0.1 * (1 + 1e-9))
     candidate = write_shards_other_metadata(
         tmp_path / "candidate", {**SHARDS, "deaths/bbbb.parquet": changed}
     )
@@ -170,8 +174,8 @@ def test_results_same_content_in_other_order(reference: Path, tmp_path: Path) ->
 
 
 def test_results_one_value_differs_in_other_order(reference: Path, tmp_path: Path) -> None:
-    """Fixture B: fixture A with one value changed by one unit in the last place is reported as different."""
-    changed = shard("deaths", 1, value=np.nextafter(0.1, 1.0))
+    """Fixture B: fixture A with one value changed by 1e-9 relative is reported as different."""
+    changed = shard("deaths", 1, value=0.1 * (1 + 1e-9))
     candidate = write_shards_other_metadata(
         tmp_path / "candidate",
         shards_in_other_order({**SHARDS, "deaths/bbbb.parquet": changed}),
@@ -252,8 +256,82 @@ def test_results_repeated_row_labels_one_value_changed_differs(tmp_path: Path) -
     reference = write_shards(
         tmp_path / "reference", {name: repeated_label_shard([0.1, 0.2, 0.3])}
     )
-    changed = repeated_label_shard([0.1, np.nextafter(0.2, 1.0), 0.3])
+    changed = repeated_label_shard([0.1, 0.2 * (1 + 1e-9), 0.3])
     candidate = write_shards_other_metadata(
         tmp_path / "candidate", {name: shard_in_other_order(changed)}
     )
     assert compare_results(reference, candidate) == Comparison(different=[name])
+
+
+def shards_below_tolerance() -> dict[str, pd.DataFrame]:
+    """The shards of fixture R4-A: ``SHARDS`` with every value moved by one ULP."""
+    return {name: floats_below_tolerance(frame) for name, frame in SHARDS.items()}
+
+
+def write_shards_in_other_order(root: Path, shards: dict[str, pd.DataFrame]) -> Path:
+    """Write shards with their rows and columns in another order and other file metadata."""
+    return write_shards_other_metadata(root, shards_in_other_order(shards))
+
+
+def test_results_values_below_tolerance_in_other_order(
+    reference: Path, tmp_path: Path
+) -> None:
+    """Fixture R4-A: shards whose values moved by one ULP, in another order, are not reported."""
+    candidate = write_shards_in_other_order(tmp_path / "candidate", shards_below_tolerance())
+    assert compare_results(reference, candidate) == Comparison()
+
+
+def test_results_one_value_above_tolerance(reference: Path, tmp_path: Path) -> None:
+    """Fixture R4-B: fixture R4-A with one value moved by 1e-9 relative reports that shard as different."""
+    name = "deaths/bbbb.parquet"
+    shards = shards_below_tolerance()
+    shards[name] = shards[name].assign(
+        value=[above_tolerance(0.1), shards[name]["value"].iloc[1]]
+    )
+    candidate = write_shards_in_other_order(tmp_path / "candidate", shards)
+    assert compare_results(reference, candidate) == Comparison(different=[name])
+
+
+def test_results_float_identifying_column_is_exact(tmp_path: Path) -> None:
+    """A float column other than value that moved by one ULP is reported, while value moved by one ULP is not."""
+    value_moved, age_moved = "deaths/aaaa.parquet", "deaths/bbbb.parquet"
+    shards = {
+        value_moved: shard("deaths", 0).assign(age_start=[0.0, 0.5]),
+        age_moved: shard("deaths", 1).assign(age_start=[0.0, 0.5]),
+    }
+    reference = write_shards(tmp_path / "reference", shards)
+    value = shards[value_moved]["value"].to_numpy()
+    candidate_shards = {
+        value_moved: shards[value_moved].assign(value=np.nextafter(value, np.inf)),
+        age_moved: shards[age_moved].assign(age_start=[0.0, below_tolerance(0.5)]),
+    }
+    candidate = write_shards(tmp_path / "candidate", candidate_shards)
+    assert compare_results(reference, candidate) == Comparison(different=[age_moved])
+
+
+def test_results_rtol_zero_is_exact(reference: Path, tmp_path: Path) -> None:
+    """Fixture R4-A compared with rtol=0 reports every shard."""
+    candidate = write_shards_in_other_order(tmp_path / "candidate", shards_below_tolerance())
+    assert compare_results(reference, candidate, rtol=0.0) == Comparison(
+        different=sorted(SHARDS)
+    )
+
+
+def test_results_tolerance_arguments(reference: Path, tmp_path: Path) -> None:
+    """A larger rtol or atol passed to compare_results accepts a change of 1e-9 relative."""
+    name = "deaths/bbbb.parquet"
+    changed = SHARDS[name].assign(value=[above_tolerance(0.1), SHARDS[name]["value"].iloc[1]])
+    candidate = write_shards_other_metadata(tmp_path / "candidate", {**SHARDS, name: changed})
+    assert compare_results(reference, candidate) == Comparison(different=[name])
+    assert compare_results(reference, candidate, rtol=1e-8) == Comparison()
+    assert compare_results(reference, candidate, rtol=0.0, atol=1e-9) == Comparison()
+
+
+@pytest.mark.parametrize("rtol, atol, name", BAD_TOLERANCES)
+def test_results_bad_tolerance_raises(
+    reference: Path, tmp_path: Path, rtol: float, atol: float, name: str
+) -> None:
+    """compare_results with a negative or NaN rtol or atol raises ValueError that names it."""
+    candidate = write_shards(tmp_path / "candidate", SHARDS)
+    with pytest.raises(ValueError, match=name):
+        compare_results(reference, candidate, rtol=rtol, atol=atol)

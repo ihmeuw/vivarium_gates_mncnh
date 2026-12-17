@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 
 def shard(measure: str, draw: int, value: float = 0.1) -> pd.DataFrame:
@@ -74,3 +75,29 @@ def shard_in_other_order(frame: pd.DataFrame) -> pd.DataFrame:
 def labelled_series() -> pd.Series:
     """A series with a two-level index, already in label order."""
     return labelled_frame()["draw_0"].rename("value")
+
+
+def below_tolerance(value: float) -> float:
+    """``value`` moved up by one ULP, which is within the default tolerance."""
+    return float(np.nextafter(value, np.inf))
+
+
+def above_tolerance(value: float) -> float:
+    """``value`` moved by 1e-9 relative, which is beyond the default tolerance."""
+    return value * (1 + 1e-9)
+
+
+def floats_below_tolerance(frame: pd.DataFrame) -> pd.DataFrame:
+    """``frame`` with every value in its float columns moved up by one ULP."""
+    floats = frame.select_dtypes("float").columns
+    return frame.assign(
+        **{name: np.nextafter(frame[name].to_numpy(), np.inf) for name in floats}
+    )
+
+
+BAD_TOLERANCES = [
+    pytest.param(-1e-12, 0.0, "rtol", id="negative_rtol"),
+    pytest.param(0.0, -1.0, "atol", id="negative_atol"),
+    pytest.param(np.nan, 0.0, "rtol", id="nan_rtol"),
+    pytest.param(0.0, np.nan, "atol", id="nan_atol"),
+]

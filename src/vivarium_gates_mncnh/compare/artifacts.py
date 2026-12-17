@@ -8,6 +8,7 @@ from vivarium.artifact import Artifact, ArtifactException
 
 from vivarium_gates_mncnh.compare.sorting import in_label_order
 from vivarium_gates_mncnh.compare.utilities import (
+    DEFAULT_RTOL,
     READ_ERRORS,
     Comparison,
     ComparisonError,
@@ -19,14 +20,30 @@ KEYSPACE_KEY = "metadata.keyspace"
 """The artifact key that lists the other keys. The key set already covers it."""
 
 
-def compare_artifacts(reference: Path, candidate: Path) -> Comparison:
+def compare_artifacts(
+    reference: Path,
+    candidate: Path,
+    *,
+    rtol: float = DEFAULT_RTOL,
+    atol: float = 0.0,
+) -> Comparison:
     """Compare the keys in two artifact files. The file names can differ.
 
     Both artifacts are read with vivarium's ``Artifact``, as a simulation reads
-    them. The key sets must be equal, and each key's data must be exactly
-    equal. Differences in the HDF file itself, such as the order in which keys
-    were written, are ignored. The ``metadata.keyspace`` key is not compared,
+    them. The key sets must be equal, and each key's data must be equal.
+    Differences in the HDF file itself, such as the order in which keys were
+    written, are ignored. The ``metadata.keyspace`` key is not compared,
     because the key set already covers it.
+
+    Every float that is data is equal within ``rtol`` and ``atol``: the float
+    columns of a frame, a float series, a single float, and floats inside dicts
+    and lists. Labels, dtypes, index names, and all other values must be
+    exactly equal. Pass ``rtol=0`` and ``atol=0`` for exact equality. See
+    ``check_equality``.
+
+    ``rtol`` defaults to ``DEFAULT_RTOL`` (1e-12) and ``atol`` to 0. A
+    candidate value ``c`` is equal to its reference value ``r`` when
+    ``|c - r| <= atol + rtol * |r|``, so the reference value sets the scale.
 
     The row, column, and index level order of a frame or a series is ignored:
     each side's data is put in a fixed order with ``in_label_order`` before it
@@ -37,11 +54,15 @@ def compare_artifacts(reference: Path, candidate: Path) -> Comparison:
     ------
     ComparisonError
         If either path is not an artifact file with keys, or a key cannot be read.
+    ValueError
+        If ``rtol`` or ``atol`` is negative or NaN.
     """
     return compare_items(
         reference=_open_artifact(reference, "reference"),
         candidate=_open_artifact(candidate, "candidate"),
         load=_load_key,
+        rtol=rtol,
+        atol=atol,
     )
 
 

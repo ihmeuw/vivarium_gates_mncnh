@@ -9,7 +9,16 @@ from vivarium.artifact import Artifact
 
 from vivarium_gates_mncnh.compare import Comparison, ComparisonError, compare_artifacts
 
-from .helpers import in_other_order, labelled_series, same_bytes, write_files
+from .helpers import (
+    BAD_TOLERANCES,
+    above_tolerance,
+    below_tolerance,
+    floats_below_tolerance,
+    in_other_order,
+    labelled_series,
+    same_bytes,
+    write_files,
+)
 
 
 def artifact_data() -> dict[str, Any]:
@@ -66,7 +75,7 @@ def test_artifacts_same_data_with_other_layout(tmp_path: Path) -> None:
 def test_artifacts_one_value_differs_with_other_layout(tmp_path: Path) -> None:
     reference = write_artifact(tmp_path / "reference.hdf", artifact_data())
     data = artifact_data()
-    data["population.structure"].iloc[0, 0] = np.nextafter(0.1, 1.0)
+    data["population.structure"].iloc[0, 0] = 0.1 * (1 + 1e-9)
     candidate = write_artifact_other_layout(tmp_path / "candidate.hdf", data)
     assert compare_artifacts(reference, candidate) == Comparison(
         different=["population.structure"]
@@ -145,12 +154,12 @@ def test_artifacts_same_data_in_other_order(tmp_path: Path) -> None:
 
 
 def test_artifacts_one_value_differs_in_other_order(tmp_path: Path) -> None:
-    """Fixture B: fixture A with one value changed by one unit in the last place is reported as different."""
+    """Fixture B: fixture A with one value changed by 1e-9 relative is reported as different."""
     data = artifact_data_with_draws()
     reference = write_artifact(tmp_path / "reference.hdf", data)
     key = "population.structure"
     changed = data[key].copy()
-    changed.loc[("Female", 2023), "draw_0"] = np.nextafter(0.1, 1.0)
+    changed.loc[("Female", 2023), "draw_0"] = 0.1 * (1 + 1e-9)
     candidate = write_artifact_other_layout(
         tmp_path / "candidate.hdf", {**data, key: in_other_order(changed)}
     )
@@ -231,9 +240,9 @@ def test_artifacts_mixed_named_and_unnamed_levels_are_compared(tmp_path: Path) -
     [
         pytest.param(lambda s: s, [], id="same"),
         pytest.param(
-            lambda s: s.where(s != 0.1, np.nextafter(0.1, 1.0)),
+            lambda s: s.where(s != 0.1, 0.1 * (1 + 1e-9)),
             ["risk_factor.series"],
-            id="value_one_ulp",
+            id="value_changed",
         ),
         pytest.param(lambda s: s.rename("other"), ["risk_factor.series"], id="renamed"),
     ],
@@ -250,3 +259,131 @@ def test_artifacts_series_in_other_order(
         tmp_path / "candidate.hdf", {**artifact_data(), key: other}
     )
     assert compare_artifacts(reference, candidate) == Comparison(different=expected)
+
+
+STRUCTURE = "population.structure"
+RESTRICTIONS = "cause.maternal_disorders.restrictions"
+
+
+def artifact_data_below_tolerance() -> dict[str, Any]:
+    """Fixture A3-A data: ``artifact_data_with_draws`` with every float moved by one ULP."""
+    data = artifact_data_with_draws()
+    data[STRUCTURE] = floats_below_tolerance(data[STRUCTURE])
+    data[RESTRICTIONS] = {**data[RESTRICTIONS], "age_start": below_tolerance(7.0)}
+    return data
+
+
+def write_artifact_in_other_order(path: Path, data: dict[str, Any]) -> Path:
+    """Write ``data`` with its frame in another order and its keys in another layout."""
+    return write_artifact_other_layout(
+        path, {**data, STRUCTURE: in_other_order(data[STRUCTURE])}
+    )
+
+
+def test_artifacts_values_below_tolerance_in_other_order(tmp_path: Path) -> None:
+    """Fixture A3-A: an artifact frame whose float values moved by one ULP, in another order, is not reported."""
+    reference = write_artifact(tmp_path / "reference.hdf", artifact_data_with_draws())
+    candidate = write_artifact_in_other_order(
+        tmp_path / "candidate.hdf", artifact_data_below_tolerance()
+    )
+    assert compare_artifacts(reference, candidate) == Comparison()
+
+
+def test_artifacts_one_value_above_tolerance(tmp_path: Path) -> None:
+    """Fixture A3-B: fixture A3-A with one value moved by 1e-9 relative reports that key as different."""
+    reference = write_artifact(tmp_path / "reference.hdf", artifact_data_with_draws())
+    data = artifact_data_below_tolerance()
+    data[STRUCTURE].loc[("Female", 2023), "draw_0"] = above_tolerance(0.1)
+    candidate = write_artifact_in_other_order(tmp_path / "candidate.hdf", data)
+    assert compare_artifacts(reference, candidate) == Comparison(different=[STRUCTURE])
+
+
+def test_artifacts_single_float_and_dict_below_tolerance(tmp_path: Path) -> None:
+    """A single float key and a dict key whose floats moved by one ULP are not reported."""
+    key = "population.scaling_factor"
+    reference = write_artifact(tmp_path / "reference.hdf", {**artifact_data(), key: 0.1})
+    candidate_data = {
+        **artifact_data(),
+        key: below_tolerance(0.1),
+        RESTRICTIONS: {"yld_only": False, "age_start": below_tolerance(7.0)},
+    }
+    candidate = write_artifact_other_layout(tmp_path / "candidate.hdf", candidate_data)
+    assert compare_artifacts(reference, candidate) == Comparison()
+
+
+def test_artifacts_float_series_below_tolerance_in_other_order(tmp_path: Path) -> None:
+    """A float series key whose values moved by one ULP, in another order, is not reported."""
+    key = "risk_factor.series"
+    series = labelled_series()
+    reference = write_artifact(tmp_path / "reference.hdf", {**artifact_data(), key: series})
+    moved = pd.Series(
+        np.nextafter(series.to_numpy(), np.inf), index=series.index, name=series.name
+    )
+    other = moved.reorder_levels(["sex", "age"]).iloc[::-1]
+    candidate = write_artifact_other_layout(
+        tmp_path / "candidate.hdf", {**artifact_data(), key: other}
+    )
+    assert compare_artifacts(reference, candidate) == Comparison()
+
+
+def test_artifacts_float_list_below_tolerance(tmp_path: Path) -> None:
+    """A list key whose floats moved by one ULP is not reported."""
+    key = "population.age_bounds"
+    values = [0.1, 0.5, 7.0]
+    reference = write_artifact(tmp_path / "reference.hdf", {**artifact_data(), key: values})
+    candidate = write_artifact_other_layout(
+        tmp_path / "candidate.hdf",
+        {**artifact_data(), key: [below_tolerance(value) for value in values]},
+    )
+    assert compare_artifacts(reference, candidate) == Comparison()
+
+
+def test_artifacts_float_index_label_moved_differs(tmp_path: Path) -> None:
+    """An artifact frame whose float index label moved by one ULP is reported as different."""
+
+    def by_age(age_start: list[float]) -> pd.DataFrame:
+        return pd.DataFrame(
+            {"sex": ["Female", "Female"], "age_start": age_start, "draw_0": [0.1, 0.3]}
+        ).set_index(["sex", "age_start"])
+
+    reference = write_artifact(
+        tmp_path / "reference.hdf", {**artifact_data(), STRUCTURE: by_age([0.0, 0.5])}
+    )
+    candidate = write_artifact_other_layout(
+        tmp_path / "candidate.hdf",
+        {**artifact_data(), STRUCTURE: by_age([0.0, below_tolerance(0.5)])},
+    )
+    assert compare_artifacts(reference, candidate) == Comparison(different=[STRUCTURE])
+
+
+def test_artifacts_rtol_zero_is_exact(tmp_path: Path) -> None:
+    """Fixture A3-A compared with rtol=0 reports every key whose floats moved."""
+    reference = write_artifact(tmp_path / "reference.hdf", artifact_data_with_draws())
+    candidate = write_artifact_in_other_order(
+        tmp_path / "candidate.hdf", artifact_data_below_tolerance()
+    )
+    assert compare_artifacts(reference, candidate, rtol=0.0) == Comparison(
+        different=[RESTRICTIONS, STRUCTURE]
+    )
+
+
+def test_artifacts_tolerance_arguments(tmp_path: Path) -> None:
+    """A larger rtol or atol passed to compare_artifacts accepts a change of 1e-9 relative."""
+    reference = write_artifact(tmp_path / "reference.hdf", artifact_data())
+    data = artifact_data()
+    data[STRUCTURE].iloc[0, 0] = above_tolerance(0.1)
+    candidate = write_artifact_other_layout(tmp_path / "candidate.hdf", data)
+    assert compare_artifacts(reference, candidate) == Comparison(different=[STRUCTURE])
+    assert compare_artifacts(reference, candidate, rtol=1e-8) == Comparison()
+    assert compare_artifacts(reference, candidate, rtol=0.0, atol=1e-9) == Comparison()
+
+
+@pytest.mark.parametrize("rtol, atol, name", BAD_TOLERANCES)
+def test_artifacts_bad_tolerance_raises(
+    tmp_path: Path, rtol: float, atol: float, name: str
+) -> None:
+    """compare_artifacts with a negative or NaN rtol or atol raises ValueError that names it."""
+    reference = write_artifact(tmp_path / "reference.hdf", artifact_data())
+    candidate = write_artifact(tmp_path / "candidate.hdf", artifact_data())
+    with pytest.raises(ValueError, match=name):
+        compare_artifacts(reference, candidate, rtol=rtol, atol=atol)

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TypeVar
 
-import pandas as pd
+from vivarium_gates_mncnh.compare.equality import check_equality
 
 READ_ERRORS: tuple[type[Exception], ...] = (
     OSError,
@@ -23,6 +23,8 @@ not HDF. ``Artifact`` raises a ``TypeError`` for an HDF file that pandas wrote.
 """
 
 Source = TypeVar("Source")
+
+DEFAULT_RTOL = 1e-12
 
 
 class ComparisonError(Exception):
@@ -66,6 +68,10 @@ def compare_items(
     reference: Mapping[str, Source],
     candidate: Mapping[str, Source],
     load: Callable[[Source, str], Any],
+    *,
+    rtol: float = 0.0,
+    atol: float = 0.0,
+    tolerance_columns: list[Any] | None = None,
 ) -> Comparison:
     """Compare two sets of items, and each item on both sides with ``check_equality``.
 
@@ -81,7 +87,20 @@ def compare_items(
     a file or an artifact. ``load`` takes that source and the item, and returns
     the item's data. An error that it raises becomes a ``ComparisonError`` that
     names the item.
+
+    ``rtol``, ``atol``, and ``tolerance_columns`` are passed to
+    ``check_equality`` for every item. The defaults compare exactly.
+
+    Raises
+    ------
+    ValueError
+        If ``rtol`` or ``atol`` is negative or NaN. This is checked before any
+        item is loaded.
     """
+    for name, tolerance in (("rtol", rtol), ("atol", atol)):
+        # Written as "not >= 0" so that NaN is refused too.
+        if not tolerance >= 0:
+            raise ValueError(f"{name} must be a non-negative number, got {tolerance}")
     comparison = Comparison()
     for item in sorted(set(reference) | set(candidate)):
         if item not in candidate:
@@ -92,7 +111,13 @@ def compare_items(
             with reraise_read_errors(item):
                 reference_data = load(reference[item], item)
                 candidate_data = load(candidate[item], item)
-            if not check_equality(reference_data, candidate_data):
+            if not check_equality(
+                reference_data,
+                candidate_data,
+                rtol=rtol,
+                atol=atol,
+                tolerance_columns=tolerance_columns,
+            ):
                 comparison.different.append(item)
     return comparison
 
@@ -112,20 +137,3 @@ def find_files(path: Path, side: str, pattern: str) -> dict[str, Path]:
     if not files:
         raise ComparisonError(f"no files match '{pattern}' in {side} path: {path}")
     return files
-
-
-def check_equality(reference: Any, candidate: Any) -> bool:
-    """Whether two values are exactly equal.
-
-    Frames and series are compared with ``equals``. Their data must be exactly
-    equal and have the same dtypes, and NaN in the same place counts as equal.
-    Index and column labels are compared by value only, so their dtypes are
-    ignored. Index names and series names must also be equal.
-    """
-    if type(reference) is not type(candidate):
-        return False
-    if isinstance(reference, pd.Series) and reference.name != candidate.name:
-        return False
-    if isinstance(reference, (pd.DataFrame, pd.Series)):
-        return reference.index.names == candidate.index.names and reference.equals(candidate)
-    return bool(reference == candidate)

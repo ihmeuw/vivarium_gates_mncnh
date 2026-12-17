@@ -29,6 +29,10 @@ def in_label_order(data: Data) -> Data:
     Labels and values are sorted by value. A categorical is sorted by its
     values, not by the order of its categories. Values of mixed types, such as
     strings and numbers, still get one fixed order. NaN sorts last.
+
+    Rows whose labels tie are put in order by their data. See
+    ``check_equality`` for what this means when values are compared within a
+    tolerance.
     """
     data = _in_level_order(data)
     if isinstance(data, pd.DataFrame):
