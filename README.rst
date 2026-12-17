@@ -98,14 +98,8 @@ system.
 Usage
 -----
 
-You'll find six directories inside the main
+You'll find seven directories inside the main
 ``src/vivarium_gates_mncnh`` package directory:
-
-- ``artifacts``
-
-  This directory contains all input data used to run the simulations.
-  You can open these files and examine the input data using the vivarium
-  artifact tools.  A tutorial can be found at https://vivarium.readthedocs.io/en/latest/tutorials/artifact.html#reading-data
 
 - ``components``
 
@@ -113,26 +107,45 @@ You'll find six directories inside the main
   the vivarium_gates_mncnh project. You should work with the
   engineering staff to help scope out what you need and get them built.
 
+- ``constants``
+
+  Artifact keys (``data_keys.py``), hard-coded model parameters and
+  simulation event names (``data_values.py``), intervention scenarios
+  (``scenarios.py``), and file paths (``paths.py``), including the
+  ``MODEL_RESULTS_DIR`` that the results tests read.
+
 - ``data``
 
-  If you have **small scale** external data for use in your sim or in your
-  results processing, it can live here. This is almost certainly not the right
-  place for data, so make sure there's not a better place to put it first.
+  The code that loads artifact data, plus one subdirectory for each input
+  that the repo computes before the artifact build.
+  Each subdirectory holds its generator code and its committed outputs.
 
 - ``model_specifications``
 
-  This directory should hold all model specifications and branch files
-  associated with the project.
+  This directory holds the model specification, the branch files in
+  ``branches/``, and two dagger workflow files: ``artifact_workflow.yaml``
+  for the data generation and artifact build, and ``workflow_config.yaml``
+  for the runs and the results tests.
 
-- ``results_processing``
+- ``plugins``
 
-  Any post-processing and analysis code or notebooks you write should be
-  stored in this directory.
+  The ``EventClock`` plugin. It replaces the vivarium clock so that each
+  time step is one named simulation event, in the order listed under
+  ``configuration.time.simulation_events`` in the model specification.
 
 - ``tools``
 
-  This directory hold Python files used to run scripts used to prepare input
-  data or process outputs.
+  Command line tools: ``make_artifacts`` builds artifacts, and
+  ``run_main_sim`` launches the main simulation on the cluster.
+
+- ``validation``
+
+  Custom measures and formatting for model validation.
+
+Artifacts are not stored in the repository. They live in
+``/mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/artifacts/``.
+You can examine them with the vivarium artifact tools. A tutorial can be found at
+https://vivarium.readthedocs.io/en/latest/tutorials/artifact.html#reading-data
 
 When performing merges in this repository, due to the presence of notebooks, there may be conflicts more often than you expect.
 The project environment has ``nbdime`` installed, which makes these conflicts easier to resolve.
@@ -179,6 +192,11 @@ To rebuild only some artifact keys later, run ``make_artifacts`` yourself::
 
   (vivarium-gates-mncnh) :~$ make_artifacts -vvv -l "Pakistan" -o artifacts/ -r cause.neonatal_preterm_birth.prevalence
 
+The other inputs that the repo computes before the artifact build, such as the
+hemoglobin effects, have their own generator code in ``src/vivarium_gates_mncnh/data/``.
+``src/vivarium_gates_mncnh/model_specifications/artifact_workflow.yaml`` lists every
+generation step in the order it must run.
+
 You are now ready to run the main simulation with::
 
   (vivarium-gates-mncnh) :~$ simulate run -vvv src/vivarium_gates_mncnh/model_specifications/model_spec.yaml -i artifacts/pakistan.hdf -o sim_results/
@@ -187,6 +205,31 @@ Results of the simulation will be written to ``sim_results/``.
 For example, you can check the total deaths due to maternal disorders by
 summing the ``value`` column in the Parquet file at
 ``sim_results/pakistan/<timestamp>/results/maternal_disorders_burden_observer_disorder_deaths.parquet``.
+
+Running on the cluster
+~~~~~~~~~~~~~~~~~~~~~~
+
+Full model runs use ``run_main_sim``, which runs ``psimulate`` for every location.
+Run it from the repository root, on the commit you want to run, with a clean working tree::
+
+  (vivarium-gates-mncnh) :~$ python -m vivarium_gates_mncnh.tools.run_main_sim -q all.q -P proj_simscience_prod -m <model_name>
+
+``run_main_sim`` does the following:
+
+1. It checks that the working tree is clean, then creates the git tag ``<model_name>``
+   and pushes it to ``origin``.
+2. It runs ``psimulate`` for each location in turn. Each run uses the artifact
+   directory that ``model_spec.yaml`` points to and the branches in
+   ``model_specifications/branches/scenarios.yaml``. Add ``--baseline-only``
+   to use ``branches/baseline_only.yaml`` instead.
+   Results go to ``/mnt/team/simulation_science/pub/models/vivarium_gates_mncnh/results/<model_name>/``.
+3. When every location has finished, it sets ``MODEL_RESULTS_DIR`` in
+   ``src/vivarium_gates_mncnh/constants/paths.py`` to ``<model_name>``.
+   Commit that change, because the results tests read it.
+
+``scenarios.yaml`` and ``baseline_only.yaml`` differ only in the list of scenarios.
+When you change ``input_draw_count``, ``random_seed_count``, ``input_draws`` or
+``population_size`` in one of them, make the same change in the other.
 
 V&V process
 -----------
@@ -267,24 +310,19 @@ rather than changing existing functionality.
 
 **Git tag, run psimulate, update the model results dir constant**
 
-Because V&V involves saving outputs to the shared drive, we number all model runs
-and make the shared drive directories correspond to these numbers.
+Every model run has a unique name,
+and its results directory and git tag both use that name.
+Names are short descriptions in words, for example ``emotive`` or
+``hypertensive_disorders_of_pregnancy_dummy``.
+Older runs used numbers of the form X.Y.Z instead. The last of these was ``v41.2``, in October 2026.
+A run that is a sensitivity analysis or experiment, and will *not* be merged into main,
+must be clearly marked as one.
 
-We do not assign the model number until just before running the simulation.
-The model number must be of the form X.Y.Z[a] and should be unique, and strictly *after*
-any other model number which is a git ancestor of it.
-The [a] part indicates that a model may end with a letter, e.g. 21.0.1b.
-The letter is *only* used when the model is a sensitivity analysis or experiment that should *not* be merged into main,
-and it *must* be used in such cases to clearly differentiate these.
-In order to track how these numbers map to git revisions, we tag
-the git revision just before running the simulation with the model number.
-The directory where the artifact has been stored (named using words) should be
-renamed to match the model number, and the update to the artifact path committed to the model spec file, before starting runs.
-
-When running ``psimulate``, the output directory should be set to a directory named with the model number.
-The MODEL_RESULTS_DIR constant in ``src/vivarium_gates_mncnh/constants/paths.py``
-should be updated to reflect the new directory where results are being written,
-so that the tests will be checking the correct results.
+Before you start the runs, commit the artifact path in the model specification.
+Then start the runs with ``run_main_sim`` (see "Running on the cluster" above).
+It tags the commit with the model name, writes the results to a directory with that name,
+and updates the ``MODEL_RESULTS_DIR`` constant in ``src/vivarium_gates_mncnh/constants/paths.py``,
+so that the tests check the correct results. Commit that update.
 Also, the model run should be tracked on the `MNCNH run tracker <https://uwnetid.sharepoint.com/:x:/s/ihme_simulation_science_team/ERyWpil0FLNDl4wfiEOns1EBnTbGctKsKzSKY_iKDTOmxw>`__.
 
 **Post on Slack, do a quick investigation**
