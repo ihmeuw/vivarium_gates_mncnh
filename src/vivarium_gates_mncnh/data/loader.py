@@ -97,6 +97,8 @@ def get_data(
         data_keys.MATERNAL_SEPSIS.CSMR: load_standard_data,
         data_keys.MATERNAL_SEPSIS.YLD_RATE: load_maternal_disorder_yld_rate,
         data_keys.MATERNAL_SEPSIS.HEMOGLOBIN_SHIFT: load_maternal_sepsis_hemoglobin_shift,
+        data_keys.MATERNAL_HYPERTENSIVE_DISORDERS.RAW_INCIDENCE_RATE: load_standard_data,
+        data_keys.MATERNAL_HYPERTENSIVE_DISORDERS.CSMR: load_standard_data,
         data_keys.MATERNAL_HEMORRHAGE.RAW_INCIDENCE_RATE: load_standard_data,
         data_keys.MATERNAL_HEMORRHAGE.CSMR: load_standard_data,
         data_keys.MATERNAL_HEMORRHAGE.POSTPARTUM_FRACTION: load_postpartum_fraction,

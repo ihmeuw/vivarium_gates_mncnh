@@ -39,6 +39,7 @@ from vivarium_gates_mncnh.components.lbwsg import (
 from vivarium_gates_mncnh.components.maternal_disorders import (
     AbortionMiscarriageEctopicPregnancy,
     MaternalDisorder,
+    MaternalHypertensiveDisorders,
     PostpartumDepression,
     PostpartumHemorrhage,
     ResidualMaternalDisorders,
