@@ -5877,7 +5877,7 @@ wheels = [
 
 [[package]]
 name = "vivarium-validation"
-version = "0.6.0"
+version = "0.6.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jinja2" },
@@ -5890,9 +5890,9 @@ dependencies = [
     { name = "vivarium-fuzzy-checker" },
     { name = "vivarium-gbd-mapping" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/87/ac/41038136d9273583970469fe4c18e86dfcb17f8ad06c06a3046a3ed0857f/vivarium_validation-0.6.0.tar.gz", hash = "sha256:185dcbfd02625bfe8867d0d4e1845060bc9a8124e1f733b1acfca87c2d641e1e", size = 1043040, upload-time = "2026-11-18T02:30:34.164Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0f/43/e60a76b29da1ddb9d56a585fb778d4c413e142b2022fc9f135a4401e2f9f/vivarium_validation-0.6.3.tar.gz", hash = "sha256:cc7eb887fe845a75fc83cbc616a87ff37305b3e3fe45d826ac18c2b18308a42e", size = 1045775, upload-time = "2026-12-15T19:01:19.016Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d1/6e/3565bd3ba93490e65ed078def5e1e6097c8c1bcf0c433fcb2ec09535c93d/vivarium_validation-0.6.0-py3-none-any.whl", hash = "sha256:6d5a5613464719646f2304e7a7f4e905cad6a5dd478bbf02b86e84f0f1afbb7f", size = 62108, upload-time = "2026-11-18T02:30:32.16Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/b0/0eaca71fd49f4d3d2b326d280adf6467d61edf8fe863089dd7981d367947/vivarium_validation-0.6.3-py3-none-any.whl", hash = "sha256:a1f67d3198ebfa893aee4f7330fcc8429330e0f898ec0d4cdf34bee8d35767a8", size = 63046, upload-time = "2026-12-15T19:01:17.501Z" },
 ]
 
 [package.optional-dependencies]
