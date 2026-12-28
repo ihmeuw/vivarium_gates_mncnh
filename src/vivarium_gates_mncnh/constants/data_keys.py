@@ -130,6 +130,23 @@ class __MaternalSepsis(NamedTuple):
 MATERNAL_SEPSIS = __MaternalSepsis()
 
 
+class __MaternalHypertensiveDisorders(NamedTuple):
+    # Keys that will be loaded into the artifact. must have a colon type declaration
+    RAW_INCIDENCE_RATE: str = "cause.maternal_hypertensive_disorders.incidence_rate"
+    CSMR: str = "cause.maternal_hypertensive_disorders.cause_specific_mortality_rate"
+
+    @property
+    def name(self):
+        return "maternal_hypertensive_disorders"
+
+    @property
+    def log_name(self):
+        return "maternal hypertensive disorders"
+
+
+MATERNAL_HYPERTENSIVE_DISORDERS = __MaternalHypertensiveDisorders()
+
+
 class __MaternalHemorrhage(NamedTuple):
     # Keys that will be loaded into the artifact. must have a colon type declaration
     RAW_INCIDENCE_RATE: str = "cause.maternal_hemorrhage.incidence_rate"
@@ -702,6 +719,7 @@ MAKE_ARTIFACT_KEY_GROUPS = [
     LBWSG,
     ANC,
     MATERNAL_SEPSIS,
+    MATERNAL_HYPERTENSIVE_DISORDERS,
     MATERNAL_HEMORRHAGE,
     OBSTRUCTED_LABOR,
     MATERNAL_DISORDERS,
